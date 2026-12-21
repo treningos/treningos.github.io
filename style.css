@@ -48,3 +48,5 @@ nav{position:sticky;top:14px;inset-inline:auto;bottom:auto;height:calc(100dvh - 
 .grid{grid-template-columns:repeat(12,1fr)}.grid.start{max-width:640px}.c4{grid-column:span 4}.c8{grid-column:span 8}.c12{grid-column:1/-1}.stack>.card{grid-column:auto}#toast{bottom:30px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:699px){.when{width:100%}.when .seg,.when .pager{width:100%}.when .seg button,.when .pager span{flex:1}}
+.bar.big{height:12px;position:relative;overflow:visible;margin:14px 0}.bar u{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink)}.rank .bar.big{height:6px;margin:8px 0 2px}.what{font-size:19px;overflow-wrap:anywhere}.score form{margin-top:16px}.score details{margin-top:10px}input[type=range]{padding:0;border:0;background:none;accent-color:var(--a)}.rank span small{display:block}
+@media(max-width:699px){.when .seg button{padding-inline:8px}}

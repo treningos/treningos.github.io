@@ -24,6 +24,10 @@ Súhrn obsahuje meno, náhodné ID, body a týždenné čísla (tréningy, kroky
 
 Nad cieľ sa body nepridávajú. Váhy a hranice sú dohoda, nie vedecká norma; menia sa na začiatku `score.js`. Všetci musia používať rovnakú verziu.
 
+## Mesačný cieľ
+
+Každý si na mesiac stanoví jeden cieľ: tréningové dni, kroky, váhu na cviku, telesnú váhu alebo vlastný. Porovnáva sa percento splnenia vlastného cieľa. Pri telesnej váhe sa posiela len percento. Súhrn obsahuje aktuálny a predošlý mesiac, takže recap sa doplní prvým odkazom poslaným po konci mesiaca.
+
 ## Vývoj
 
 `npm start` spustí stránku na http://localhost:8080, `npm test` otestuje výpočty.

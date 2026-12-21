@@ -47,10 +47,44 @@ export function progressScore(change, level) {
   return clamp(0.6 + 0.4 * change / (EXPECTED[level] || EXPECTED[2]));
 }
 
-export function summarize(state, week) {
+export const monthOf = d => d.slice(0, 7);
+export const addMonths = (m, n) => { const [y, k] = m.split('-').map(Number); return iso(new Date(y, k - 1 + n, 1)).slice(0, 7); };
+export const monthDays = m => { const out = []; for (let d = `${m}-01`; monthOf(d) === m; d = addDays(d, 1)) out.push(d); return out; };
+const trained = d => !!(d?.sessions?.length || d?.activities?.some(a => a.min >= 20));
+
+// Mesačný cieľ: vždy percento z vlastného cieľa. Pri váhe von neposielame čísla.
+export function goalProgress(state, m) {
+  const g = state.goals?.[m]; if (!g) return null;
+  const days = monthDays(m), D = days.map(d => state.days[d]), n = x => x.toLocaleString('sk-SK', { maximumFractionDigits: 1 });
+  if (g.type === 'train') { const now = D.filter(trained).length; return { label: `Tréningové dni: ${g.target}`, pct: clamp(now / g.target), now, unit: '' }; }
+  if (g.type === 'steps') { const now = D.reduce((a, d) => a + (d?.steps || 0), 0); return { label: `Kroky spolu: ${n(g.target)}`, pct: clamp(now / g.target), now, unit: '' }; }
+  if (g.type === 'lift') {
+    const now = Math.max(g.start, ...D.flatMap(d => d?.sessions || []).flatMap(s => s.sets).filter(s => norm(s.ex) === norm(g.ex)).map(s => s.kg));
+    return { label: `${g.ex}: ${n(g.target)} kg`, pct: clamp((now - g.start) / (g.target - g.start)), now, unit: ' kg' };
+  }
+  if (g.type === 'weight') {
+    const w = Object.keys(state.measures).sort().filter(w => state.measures[w].weight && monthOf(addDays(w, 6)) === m).at(-1), now = w ? state.measures[w].weight : g.start;
+    return { label: 'Zmena váhy', pct: clamp((now - g.start) / (g.target - g.start)), now, unit: ' kg' };
+  }
+  return { label: g.text, pct: clamp(g.pct / 100), now: null, unit: '' };
+}
+export function monthStats(state, m, now = iso(new Date())) {
+  const D = monthDays(m).map(d => state.days[d] || {}), g = goalProgress(state, m);
+  // Do priemeru idú len ukončené týždne, ktorých nedeľa patrí do mesiaca.
+  const sc = monthDays(m).filter(d => parse(d).getDay() === 0 && d <= now).map(monday).filter(w => weekDays(w).some(d => state.days[d])).map(w => total(week1(state, w).c));
+  let tonnage = 0, minutes = 0;
+  for (const d of D) { for (const s of d.sessions || []) for (const x of s.sets) tonnage += x.kg * x.reps; for (const a of d.activities || []) minutes += a.min; }
+  return { m, train: D.filter(trained).length, steps: D.reduce((a, d) => a + (d.steps || 0), 0), tonnage: Math.round(tonnage), minutes, score: sc.length ? Math.round(sc.reduce((a, b) => a + b, 0) / sc.length) : null, g: g && { label: g.label, pct: Math.round(g.pct * 100) / 100 } };
+}
+// Posielame mesiac, v ktorom týždeň končí, a predošlý, aby recap sedel aj po prelome mesiaca.
+export function summarize(state, week, now) {
+  const m = monthOf(addDays(week, 6));
+  return { ...week1(state, week), mo: [addMonths(m, -1), m].map(x => monthStats(state, x, now)) };
+}
+function week1(state, week) {
   const { me, days } = state, wd = weekDays(week);
   const D = wd.map(d => days[d] || {});
-  const train = D.filter(d => d.sessions?.length || d.activities?.some(a => a.min >= 20)).length;
+  const train = D.filter(trained).length;
   const stepsAvg = Math.round(D.reduce((a, d) => a + (d.steps || 0), 0) / 7);
   const change = strengthChange(days, week);
   const sleep = D.filter(d => d.sleep >= me.sleepGoal).length;
@@ -100,6 +134,7 @@ export function decode(text) {
     c: { cons: clamp(o.c.cons), steps: clamp(o.c.steps), prog: o.c.prog === null ? null : clamp(o.c.prog), reg: clamp(o.c.reg) },
     raw: { train: n(o.raw.train, 7), stepsAvg: n(o.raw.stepsAvg, 200000), change: o.raw.change === null ? null : clamp(o.raw.change, -1, 10), tonnage: n(o.raw.tonnage, 1e7), minutes: n(o.raw.minutes, 10080) },
     ex: list(o.ex, 8).map(e => ({ ex: str(e.ex, 50), kg: n(e.kg, 1000), reps: n(e.reps, 10000), ch: e.ch === null || e.ch === undefined ? null : clamp(e.ch, -1, 10) })),
+    mo: (Array.isArray(o.mo) ? o.mo.slice(0, 2) : []).filter(x => x && /^\d{4}-(0[1-9]|1[0-2])$/.test(x.m)).map(x => ({ m: x.m, train: n(x.train, 31), steps: n(x.steps, 6e6), tonnage: n(x.tonnage, 4e7), minutes: n(x.minutes, 44640), score: x.score === null || x.score === undefined ? null : n(x.score, 100), g: x.g && str(x.g.label, 80) ? { label: str(x.g.label, 80), pct: clamp(x.g.pct) } : null })),
     tips: list(o.tips, 5).map(t => ({ ex: str(t.ex, 50), note: str(t.note, 160), url: safeUrl(t.url) }))
   };
 }

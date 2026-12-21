@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { monday, addDays, summarize, total, progressScore, encode, decode } from './score.js';
+import { monday, addDays, summarize, total, progressScore, encode, decode, goalProgress, monthStats, monthDays, addMonths } from './score.js';
 const W = '2026-12-14', me = (o = {}) => ({ id: 'abcdef12', name: 'Žofia', level: 1, trainGoal: 3, stepsGoal: 8000, sleepGoal: 7, ...o });
 const build = (kg, steps) => { const days = {}; for (let i = 0; i < 7; i++) days[addDays(W, i)] = { steps, sleep: 8, sessions: i < 3 ? [{ sets: [{ ex: 'Drep', kg: kg * 1.02, reps: 5 }] }] : [] }; days[addDays(W, -7)] = { sessions: [{ sets: [{ ex: 'drep ', kg, reps: 5 }] }] }; return days; };
 test('týždeň začína pondelkom aj cez zmenu času a roka', () => { assert.equal(monday('2026-12-20'), W); assert.equal(monday('2027-01-01'), '2026-12-28'); assert.equal(addDays('2026-10-24', 2), '2026-10-26'); });
@@ -12,3 +12,13 @@ test('odkaz tam a späť', () => { const s = summarize({ me: me(), days: build(4
 test('falošné hodnoty sa orežú a neplatné odmietnu', () => { const s = summarize({ me: me(), days: {} }, W); s.c.cons = 99; s.raw.train = 500; const d = decode(encode(s)); assert.equal(d.c.cons, 1); assert.equal(d.raw.train, 7); assert.throws(() => decode(encode({ ...s, id: '"><img>' }))); assert.throws(() => decode('ahoj svet')); });
 test('cviky a tipy prejdú odkazom, nebezpečný odkaz nie', () => { const s = summarize({ me: me(), days: build(40, 8000), tips: [{ ex: 'Drep', note: 'Päty na zemi', url: 'https://example.com/v' }, { ex: 'X', note: '', url: 'javascript:alert(1)' }] }, W), d = decode(encode(s)); assert.equal(d.ex[0].ch, .02); assert.equal(d.tips[0].url, 'https://example.com/v'); assert.equal(d.tips[1].url, ''); });
 test('starší odkaz bez cvikov a tipov stále funguje', () => { const { ex, tips, ...o } = summarize({ me: me(), days: {} }, W); assert.deepEqual(decode(encode(o)).tips, []); });
+test('mesiace', () => { assert.equal(monthDays('2028-02').length, 29); assert.equal(addMonths('2026-12', 1), '2027-01'); assert.equal(addMonths('2027-01', -1), '2026-12'); });
+test('mesačné ciele sa merajú voči vlastnému začiatku', () => {
+  const st = g => ({ me: me(), days: build(40, 8000), measures: { [W]: { weight: 81 } }, goals: { '2026-12': g } }), p = g => goalProgress(st(g), '2026-12').pct;
+  assert.equal(p({ type: 'train', target: 8 }), .5); assert.equal(p({ type: 'steps', target: 112000 }), .5);
+  assert.ok(Math.abs(p({ type: 'lift', ex: 'DREP', start: 40, target: 41.6 }) - .5) < 1e-9);
+  assert.equal(p({ type: 'weight', start: 82, target: 80 }), .5); assert.equal(p({ type: 'weight', start: 80, target: 82 }), .5); assert.equal(p({ type: 'weight', start: 80, target: 78 }), 0);
+  assert.equal(p({ type: 'own', text: 'Beh 10 km', pct: 30 }), .3);
+});
+test('číslo váhy sa v odkaze neposiela', () => { const s = JSON.stringify(summarize({ me: me(), days: {}, measures: { [W]: { weight: 81.7 } }, goals: { '2026-12': { type: 'weight', start: 93.3, target: 77.7 } } }, W)); assert.ok(s.includes('Zmena váhy')); assert.ok(!/81\.7|93\.3|77\.7/.test(s)); });
+test('rozbehnutý týždeň nekazí mesačný priemer skóre', () => { const st = { me: me(), days: build(40, 8000), measures: {}, goals: {} }; st.days['2026-12-21'] = { steps: 1 }; assert.equal(monthStats(st, '2026-12', '2026-12-21').score, monthStats(st, '2026-12', '2026-12-20').score); });
