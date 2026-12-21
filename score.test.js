@@ -1,0 +1,12 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { monday, addDays, summarize, total, progressScore, encode, decode } from './score.js';
+const W = '2026-12-14', me = (o = {}) => ({ id: 'abcdef12', name: 'Žofia', level: 1, trainGoal: 3, stepsGoal: 8000, sleepGoal: 7, ...o });
+const build = (kg, steps) => { const days = {}; for (let i = 0; i < 7; i++) days[addDays(W, i)] = { steps, sleep: 8, meals: [{}], sessions: i < 3 ? [{ sets: [{ ex: 'Drep', kg: kg * 1.02, reps: 5 }] }] : [] }; days[addDays(W, -7)] = { sessions: [{ sets: [{ ex: 'drep ', kg, reps: 5 }] }] }; return days; };
+test('týždeň začína pondelkom aj cez zmenu času a roka', () => { assert.equal(monday('2026-12-20'), W); assert.equal(monday('2027-01-01'), '2026-12-28'); assert.equal(addDays('2026-10-24', 2), '2026-10-26'); });
+test('slabší a silnejší s rovnakým relatívnym progresom majú rovnako', () => { const a = summarize({ me: me(), days: build(40, 8000) }, W), b = summarize({ me: me(), days: build(160, 8000) }, W); assert.equal(total(a.c), 100); assert.equal(total(b.c), 100); assert.ok(b.raw.tonnage > a.raw.tonnage); });
+test('kroky nad cieľ nepridajú body', () => assert.equal(summarize({ me: me(), days: build(40, 40000) }, W).c.steps, 1));
+test('nízky cieľ neobíde minimum', () => assert.equal(summarize({ me: me({ stepsGoal: 100 }), days: build(40, 2500) }, W).c.steps, .5));
+test('pokročilému stačí menší progres', () => { assert.equal(progressScore(.005, 3), 1); assert.ok(progressScore(.005, 1) < 1); assert.equal(progressScore(0, 2), .6); assert.equal(progressScore(-.2, 2), 0); });
+test('prázdny týždeň má nulu a chýbajúca sila sa vynechá', () => { const s = summarize({ me: me(), days: {} }, W); assert.equal(s.c.prog, null); assert.equal(total(s.c), 0); });
+test('odkaz tam a späť', () => { const s = summarize({ me: me(), days: build(40, 8000) }, W); assert.deepEqual(decode('https://x/#t=' + encode(s)), s); });
+test('falošné hodnoty sa orežú a neplatné odmietnu', () => { const s = summarize({ me: me(), days: {} }, W); s.c.cons = 99; s.raw.train = 500; const d = decode(encode(s)); assert.equal(d.c.cons, 1); assert.equal(d.raw.train, 7); assert.throws(() => decode(encode({ ...s, id: '"><img>' }))); assert.throws(() => decode('ahoj svet')); });
