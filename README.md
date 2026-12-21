@@ -13,6 +13,10 @@ Tréningový denník pre partiu: tréning, kroky, spánok, týždenná fotka s m
 
 Kľúč v `cloud.js` je verejný (publishable). Tajný kľúč do repozitára nikdy nepatrí. Prihlásenie používa `supabase.js`, čo je zbalená knižnica @supabase/supabase-js 2.120.1 (licencia MIT).
 
+## Tréning
+
+Push, Pull a Nohy sú v ponuke od začiatku, ďalšie si každý pridá. Cviky sa po prvom tréningu uložia do šablóny. Pri ďalšom tréningu je pri každej sérii vidno minulé hodnoty; odškrtnutie prázdnej série ich prevezme. Šablóny sú súkromné, odcvičené tréningy vidí partia.
+
 ## Férové skóre
 
 | Zložka | Body | Voči čomu |

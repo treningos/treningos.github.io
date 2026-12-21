@@ -12,7 +12,7 @@ const n = (x, max) => Math.min(max, Math.max(0, Number(x) || 0)), id = x => /^[a
 const HARD = ['ľahká', 'stredná', 'ťažká'], arr = x => Array.isArray(x) ? x : [];
 const dayIn = r => ({
   steps: n(r.steps, 2e5), sleep: n(r.sleep, 24), food: str(r.food, 300), kcal: n(r.kcal, 2e4),
-  sessions: arr(r.sessions).map(s => ({ id: id(s?.id), sets: arr(s?.sets).filter(x => str(x?.ex, 50)).map(x => ({ ex: str(x.ex, 50), kg: n(x.kg, 1000), reps: n(x.reps, 1e4) })) })).filter(s => s.sets.length),
+  sessions: arr(r.sessions).map(s => ({ id: id(s?.id), ...(str(s?.name, 30) ? { name: str(s.name, 30) } : {}), ...(s?.rid ? { rid: id(s.rid) } : {}), sets: arr(s?.sets).filter(x => str(x?.ex, 50)).map(x => ({ ex: str(x.ex, 50), kg: n(x.kg, 1000), reps: n(x.reps, 1e4) })) })).filter(s => s.sets.length),
   activities: arr(r.activities).map(a => ({ id: id(a?.id), type: str(a?.type, 30), min: n(a?.min, 1440), hard: HARD.includes(a?.hard) ? a.hard : 'stredná' }))
 });
 const tipIn = r => ({ i: r.id, k: r.kind === 'food' ? 'food' : 'ex', ex: str(r.title, 50), note: str(r.note, 160), url: safeUrl(r.url), photo: !!r.photo });
@@ -35,12 +35,13 @@ function toRows(S, uid) {
   for (const w in S.measures) priv(`meas:${w}`, S.measures[w]);
   for (const w in S.reviews) priv(`review:${w}`, S.reviews[w]);
   for (const m in S.goals) { priv(`goal:${m}`, S.goals[m]); const g = goalProgress(S, m); add('goals', { month: m, label: str(g.label, 90), pct: Math.round(g.pct * 1000) / 1000 }); }
+  for (const k in S.routines) priv(`rout:${k}`, S.routines[k]);
   if (S.color) priv('ui', { color: S.color });
   for (const t of S.tips) add('tips', { id: t.i, user_id: uid, kind: t.k, title: t.ex, note: t.note, url: t.url, photo: !!t.photo });
   return out;
 }
 function fromRows(S, rows) {
-  const days = {}, measures = {}, reviews = {}, goals = {}, tips = [], at = d => days[d] ||= {}; let me = null, color;
+  const days = {}, measures = {}, reviews = {}, goals = {}, tips = [], routines = {}, at = d => days[d] ||= {}; let me = null, color;
   for (const { t, r } of rows) {
     if (t === 'profiles') me = meIn(r);
     else if (t === 'days') Object.assign(at(r.day), dayIn(r));
@@ -48,10 +49,10 @@ function fromRows(S, rows) {
     else if (t === 'private_data') {
       const [k, a] = r.key.split(':');
       if (k === 'rate') for (const d in r.data) at(d).rate = r.data[d];
-      if (k === 'meas') measures[a] = r.data; if (k === 'review') reviews[a] = r.data; if (k === 'goal') goals[a] = r.data; if (k === 'ui') color = r.data.color;
+      if (k === 'meas') measures[a] = r.data; if (k === 'review') reviews[a] = r.data; if (k === 'goal') goals[a] = r.data; if (k === 'rout') routines[a] = { ...r.data, name: str(r.data.name, 30) || 'Tréning', ex: arr(r.data.ex).map(x => str(x, 50)).filter(Boolean) }; if (k === 'ui') color = r.data.color;
     }
   }
-  Object.assign(S, { me, days, measures, reviews, goals, tips, color });
+  Object.assign(S, { me, days, measures, reviews, goals, tips, color, routines });
 }
 async function all(q) {
   const out = [];
