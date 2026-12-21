@@ -43,7 +43,6 @@ export function summarize(state, week) {
   const train = D.filter(d => d.sessions?.length || d.activities?.some(a => a.min >= 20)).length;
   const stepsAvg = Math.round(D.reduce((a, d) => a + (d.steps || 0), 0) / 7);
   const change = strengthChange(days, week);
-  const food = D.filter(d => d.meals?.length).length;
   const sleep = D.filter(d => d.sleep >= me.sleepGoal).length;
   let tonnage = 0, minutes = 0;
   for (const d of D) {
@@ -56,7 +55,7 @@ export function summarize(state, week) {
       cons: clamp(train / Math.max(MIN_TRAIN, me.trainGoal)),
       steps: clamp(stepsAvg / Math.max(MIN_STEPS, me.stepsGoal)),
       prog: progressScore(change, me.level),
-      reg: (food + sleep) / 14
+      reg: sleep / 7
     },
     raw: { train, stepsAvg, change, tonnage: Math.round(tonnage), minutes }
   };
