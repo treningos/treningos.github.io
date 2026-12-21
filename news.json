@@ -1,5 +1,12 @@
 [
   {
+    "id": 6,
+    "date": "2026-12-21",
+    "items": [
+      { "t": "Kalendár", "how": "V profile ťukni hore na dátum. Otvorí sa kalendár: bodka je deň, keď sa cvičilo, plný krúžok je dnešok. Ťuknutím na deň ho otvoríš. Týždeň a Mesiac prepneš hneď nad kalendárom. Funguje aj na profiloch ostatných." }
+    ]
+  },
+  {
     "id": 5,
     "date": "2026-12-21",
     "items": [

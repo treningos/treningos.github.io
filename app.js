@@ -6,7 +6,7 @@ import { events, GIF_URL } from './feed.js';
 import { PALETTE, hexOf, theme } from './theme.js';
 
 // Číslo najnovšej položky v news.json, ktorú tento kód už obsahuje.
-const BUILD = 5;
+const BUILD = 6;
 let prefillT = false;
 const today = () => iso(new Date());
 let S = fresh(), P = S, user = null, screen = 'load', step = 1, ob = {}, mail = '', tab = 'me', date = today(), week = monday(date), mode = 'fair', metric = 'score', lifts = 'week', span = 'day', bar = 'steps', month = monthOf(date), bspan = 'week', rank = 'goal', gtype = '', gym = '', dsec = 'sum', wsec = 'sum', back = false, tsec = 'ex', pics = [], cmp = '', prefill = '', series = [], ctx = '';
@@ -42,9 +42,16 @@ const field = (l, n, v = '', a = '') => { const f = `<label>${l}<input name="${n
 const dec = 'inputmode="decimal" autocomplete="off"', int = 'inputmode="numeric" autocomplete="off"';
 const seg = (act, items, cur) => `<div class="seg">${Object.entries(items).map(([k, n]) => `<button data-a="${act}" data-k="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>`;
 // Ťuknutím na dátum sa otvorí ponuka Deň, Týždeň, Mesiac.
-const when = (act, label, last, menu, items, cur) => `<div class="pager"><button data-a="${act}" data-n="-1" aria-label="Späť">‹</button>${items ? `<details class="menu"><summary>${label}</summary><div>${Object.entries(items).map(([k, t]) => `<button data-a="${menu}" data-k="${k}" aria-pressed="${k === cur}">${t}</button>`).join('')}</div></details>` : `<span>${label}</span>`}<button data-a="${act}" data-n="1" aria-label="Ďalej" ${last ? 'disabled' : ''}>›</button></div>`;
+// Kalendár pod dátumom: bodka je deň s tréningom alebo aktivitou, plný krúžok je dnešok.
+function calGrid(m) {
+  const now = today(), days = monthDays(m), gap = (parse(days[0]).getDay() + 6) % 7, did = d => P.days[d]?.sessions?.length || P.days[d]?.activities?.length;
+  return `<div class="calh"><button data-a="calm" data-k="${addMonths(m, -1)}" aria-label="Predošlý mesiac">‹</button><b>${monthName(m)}</b><button data-a="calm" data-k="${addMonths(m, 1)}" aria-label="Ďalší mesiac" ${m >= monthOf(now) ? 'disabled' : ''}>›</button></div>
+    <div class="cald">${DAYS.map(d => `<small>${d}</small>`).join('')}${days.map((d, i) => `<button data-a="calday" data-d="${d}" ${i ? '' : `style="grid-column:${gap + 1}"`} class="${d === now ? 'now' : ''}${did(d) ? ' did' : ''}" ${d > now ? 'disabled' : ''} ${span === 'day' && d === date ? 'aria-current="date"' : ''} aria-label="${short(d)}${d === now ? ', dnes' : ''}${did(d) ? ', s tréningom' : ''}">${+d.slice(8)}</button>`).join('')}</div>
+    <p class="calf"><span><i></i>${days.filter(did).length ? `Dni s tréningom: ${days.filter(did).length}` : 'Zatiaľ bez tréningu'}</span>${m === monthOf(now) ? '' : `<button data-a="calday" data-d="${now}">Dnes</button>`}</p>`;
+}
+const when = (act, label, last, menu, items, cur, cal) => `<div class="pager"><button data-a="${act}" data-n="-1" aria-label="Späť">‹</button>${items ? `<details class="menu"><summary>${label}</summary><div ${cal ? 'class="cal"' : ''}>${cal ? '<div class="spans">' : ''}${Object.entries(items).map(([k, t]) => `<button data-a="${menu}" data-k="${k}" aria-pressed="${k === cur}">${t}</button>`).join('')}${cal ? `</div><div id="cal">${calGrid(cal)}</div>` : ''}</div></details>` : `<span>${label}</span>`}<button data-a="${act}" data-n="1" aria-label="Ďalej" ${last ? 'disabled' : ''}>›</button></div>`;
 const weekLabel = () => week >= monday(today()) ? 'Tento týždeň' : range(week);
-const pager = (menu, items, cur) => when('week', weekLabel(), week >= monday(today()), menu, items, cur);
+const pager = (menu, items, cur, cal) => when('week', weekLabel(), week >= monday(today()), menu, items, cur, cal);
 const dayName = d => d === today() ? 'Dnes' : d === addDays(today(), -1) ? 'Včera' : parse(d).toLocaleDateString('sk-SK', { weekday: 'long' });
 const monthName = m => parse(`${m}-01`).toLocaleDateString('sk-SK', { month: 'long', year: 'numeric' });
 const thisMonth = () => monthOf(today());
@@ -250,7 +257,7 @@ const V = {
   },
   me() {
     const own = P === S, day = span === 'day', mon = span === 'month';
-    const spans = { day: 'Deň', week: 'Týždeň', month: 'Mesiac' }, pick = day ? when('step', `${dayName(date)}, ${short(date)}`, date >= today(), 'span', spans, span) : mon ? when('month', monthName(month), month >= addMonths(thisMonth(), 1), 'span', spans, span) : pager('span', spans, span);
+    const spans = { day: 'Deň', week: 'Týždeň', month: 'Mesiac' }, pick = day ? when('step', `${dayName(date)}, ${short(date)}`, date >= today(), 'span', spans, span, monthOf(date)) : mon ? when('month', monthName(month), month >= addMonths(thisMonth(), 1), 'span', spans, span, month > thisMonth() ? thisMonth() : month) : pager('span', spans, span, monthOf(date));
     const top = `<header><div><h1>${own ? 'Vitaj, ' : ''}<mark>${esc(P.me.name)}</mark></h1><p>${day ? 'Denný prehľad.' : mon ? 'Mesačný cieľ a recap.' : 'Týždenný prehľad.'}</p></div>${pick}</header>${back ? '<button class="flat" data-a="backfeed">‹ Späť na Nástenku</button>' : ''}${crew()}`;
     if (mon) return top + monthView();
     if (day) return top + tabs('dsec', own ? DSEC : { sum: DSEC.sum, gym: DSEC.gym, food: DSEC.food }, !own && dsec === 'body' ? 'sum' : dsec, S.draft && own ? 'gym' : '') + `<div class="grid">${daySection()}</div>`;
@@ -490,6 +497,8 @@ const F = {
 const A = {
   day(b) { date = b.d; const jump = span === 'week'; span = 'day'; draw(); if (jump) scrollTo(0, 0); },
   step(b) { date = addDays(date, +b.n); week = monday(date); draw(); },
+  calm(b) { $('#cal').innerHTML = calGrid(b.k); $('#cal .calh b').scrollIntoView({ block: 'nearest' }); },
+  calday(b) { setWeek(monday(b.d)); date = b.d; span = 'day'; back = false; draw(); scrollTo(0, 0); },
   span(b) { span = b.k; gtype = ''; if (span === 'month') month = monthOf(date); draw(); },
   bspan(b) { bspan = b.k; if (bspan === 'month') month = monthOf(date); draw(); }, rank(b) { rank = b.k; draw(); },
   month(b) { month = addMonths(month, +b.n); gtype = ''; draw(); },
@@ -591,7 +600,7 @@ const C = {
 };
 const guard = f => async (...a) => { try { await f(...a); } catch (e) { console.error(e); toast('Nepodarilo sa. Skús to ešte raz.'); } };
 document.addEventListener('submit', guard(async e => { e.preventDefault(); await F[e.target.dataset.f](Object.fromEntries(new FormData(e.target))); }));
-document.addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }));
+document.addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(m => { if (!e.composedPath().includes(m)) m.open = false; }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.menu[open]').forEach(m => { m.open = false; m.querySelector('summary').focus(); }); });
 document.addEventListener('click', guard(async e => { const b = e.target.closest('button'); if (b?.dataset.tab) open(b.dataset.tab); else if (b?.dataset.a) await A[b.dataset.a](b.dataset, b); }));
 document.addEventListener('change', guard(async e => { const c = e.target.dataset.c; if (c && (e.target.type !== 'file' || e.target.files.length)) await C[c](e.target); }));
