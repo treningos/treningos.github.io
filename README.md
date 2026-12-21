@@ -15,7 +15,7 @@ Kľúč v `cloud.js` je verejný (publishable). Tajný kľúč do repozitára ni
 
 ## Tréning
 
-Push, Pull a Nohy sú v ponuke od začiatku, ďalšie si každý pridá. Cviky sa po prvom tréningu uložia do šablóny. Pri ďalšom tréningu je pri každej sérii vidno minulé hodnoty; odškrtnutie prázdnej série ich prevezme. Šablóny sú súkromné, odcvičené tréningy vidí partia.
+Každý si vytvorí a pomenuje vlastné tréningy: s cvikmi a sériami, alebo len na čas. Cviky sa po prvom tréningu uložia do šablóny. Pri ďalšom tréningu je pri každej sérii vidno minulé hodnoty; odškrtnutie prázdnej série ich prevezme. Šablóny sú súkromné, odcvičené tréningy vidí partia.
 
 ## Férové skóre
 
