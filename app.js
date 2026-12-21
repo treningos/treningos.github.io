@@ -2,6 +2,7 @@ import { WEIGHTS, iso, parse, addDays, monday, weekDays, strength, summarize, to
 import { uid, fresh, load, save, forget, oldState, photos, shrink } from './store.js';
 import { sb, startHash, sync, isDirty, putPhoto, delPhoto, syncPhotos } from './cloud.js';
 import { evaluate, FACTS } from './advice.js';
+import { PALETTE, hexOf, theme } from './theme.js';
 
 const today = () => iso(new Date());
 let S = fresh(), P = S, user = null, screen = 'load', step = 1, ob = {}, mail = '', tab = 'me', date = today(), week = monday(date), mode = 'fair', metric = 'score', lifts = 'week', span = 'day', bar = 'steps', month = monthOf(date), bspan = 'week', rank = 'goal', gtype = '', tsec = 'ex', pics = [], cmp = '', prefill = '', series = [], ctx = '';
@@ -14,7 +15,7 @@ const range = w => `${short(w)} až ${short(addDays(w, 6))}`;
 const NAMES = { cons: 'Tréningy', steps: 'Kroky', prog: 'Sila', reg: 'Spánok' };
 const ACT = ['Beh', 'Bicykel', 'Futbal', 'Plávanie', 'Turistika', 'Tenis', 'Basketbal', 'Joga', 'Iné'];
 const MEAS = { weight: 'Váha (kg)', waist: 'Pás (cm)', chest: 'Hrudník (cm)', arm: 'Ruka (cm)', thigh: 'Stehno (cm)' };
-const COLORS = { ice: 'Modrá', mint: 'Zelená', amber: 'Jantárová', violet: 'Fialová' };
+const SLEEP = Array.from({ length: 13 }, (_, i) => 4 + i / 2);
 const DAYS = ['Po', 'Ut', 'St', 'Št', 'Pi', 'So', 'Ne'];
 
 // Miery a váha sú po týždňoch, kľúčom je pondelok. Staršie denné zápisy sa priradia k svojmu týždňu.
@@ -114,7 +115,7 @@ function dayTiles() {
 function logCards() {
   const d = S.days[date] || {}, sets = S.draft?.sets || [], last = sets.at(-1), ex = prefill || last?.ex || '', list = dayList();
   return `<section class="card c4" id="log"><h2>Kroky</h2><form data-f="steps">${field('Koľko krokov', 'steps', d.steps || '', int)}<button class="main">Uložiť kroky</button></form></section>
-    <section class="card c8"><h2>Spánok</h2><div class="split"><form data-f="sleep">${field('Koľko hodín', 'sleep', d.sleep || '', dec)}<button class="main">Uložiť spánok</button></form>
+    <section class="card c8"><h2>Spánok</h2><div class="split"><div role="group" aria-labelledby="hrsl"><p class="lab" id="hrsl">Koľko hodín si spal?</p><div class="rate hrs">${SLEEP.map(h => `<button data-a="sleep" data-k="${h}" aria-pressed="${d.sleep === h}">${h === 4 ? '≤ 4' : h === 10 ? '10 +' : num(h, 1)}</button>`).join('')}</div></div>
       <div role="group" aria-labelledby="ratel"><p class="lab" id="ratel">Ako si sa vyspal? 1 je zle, 10 výborne</p><div class="rate">${Array.from({ length: 10 }, (_, i) => `<button data-a="rate" data-k="${i + 1}" aria-pressed="${d.rate === i + 1}">${i + 1}</button>`).join('')}</div></div></div></section>
     <section class="card c8" id="gym"><h2>Silový tréning</h2>
       <form data-f="set">${field('Cvik', 'ex', ex, 'required maxlength="50" autocomplete="off" placeholder="Napíš názov cviku"')}<p class="hint" id="prev">${prev(ex)}</p>
@@ -150,7 +151,7 @@ function checkin() {
 }
 const HOW = `<p><b>Tréningy, 35 b.</b> Tréningové dni voči tvojmu plánu. Ráta sa silový tréning alebo aktivita aspoň 20 minút.</p><p><b>Kroky, 25 b.</b> Denný priemer voči tvojmu cieľu.</p><p><b>Sila, 25 b.</b> Zmena v tvojich cvikoch oproti tvojmu najlepšiemu výkonu za 4 predošlé týždne. Udržanie dáva 15 b. Na plný počet stačí začiatočníkovi +2 %, mierne pokročilému +1 % a pokročilému +0,5 %. Tieto hranice sú náš dohodnutý odhad.</p><p><b>Spánok, 15 b.</b> Dni, keď si splnil svoj cieľ spánku.</p><p>Nad 100 % cieľa sa body nepridávajú. Ak sa sila nemá s čím porovnať, vynechá sa a zvyšok sa prepočíta na 100. Váha, miery ani vzhľad sa nehodnotia.</p>`;
 const basicsForm = m => field('Meno alebo prezývka', 'name', m.name, 'required maxlength="30" autocomplete="nickname"') + `<label>Skúsenosti s posilňovaním<select name="level">${['Začiatočník (do 1 roka)', 'Mierne pokročilý (1 až 3 roky)', 'Pokročilý (viac ako 3 roky)'].map((l, i) => `<option value="${i + 1}" ${m.level === i + 1 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
-const goalsForm = m => field('Spánok za noc (h)', 'sleepGoal', m.sleepGoal || 7.5, 'type="number" min="5" max="12" step="0.5" required') + field('Kroky za deň', 'stepsGoal', m.stepsGoal || 10000, 'type="number" min="5000" max="50000" step="500" required') + field('Tréningy za týždeň', 'trainGoal', m.trainGoal || 3, 'type="number" min="2" max="7" required');
+const goalsForm = m => `<label>Spánok za noc<select name="sleepGoal">${[...new Set([5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, m.sleepGoal || 7.5])].sort((a, b) => a - b).map(h => `<option value="${h}" ${h === (m.sleepGoal || 7.5) ? 'selected' : ''}>${num(h, 1)} h</option>`).join('')}</select></label>` + field('Kroky za deň', 'stepsGoal', m.stepsGoal || 10000, 'type="number" min="5000" max="50000" step="500" required') + field('Tréningy za týždeň', 'trainGoal', m.trainGoal || 3, 'type="number" min="2" max="7" required');
 const logged = (w, p = S) => weekDays(w).some(d => p.days[d]);
 const crew = () => Object.keys(S.people).length ? `<div class="crew">${[['me', S.me.name], ...Object.entries(S.people).map(([id, p]) => [id, p.name])].map(([k, n]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${avatar(n)}${k === 'me' ? 'Ja' : esc(n)}</button>`).join('')}</div>` : '';
 const GOALS = { train: 'Počet tréningových dní', steps: 'Kroky spolu za mesiac', lift: 'Váha na cviku', weight: 'Telesná váha', own: 'Vlastný cieľ' };
@@ -259,7 +260,7 @@ ${exchange()}</div></div>`;
   settings() {
     return head('Nastavenia', esc(user.email || ''), false) + `<div class="grid"><form class="card c4" data-f="goals"><h2>Moje ciele</h2>${goalsForm(S.me)}<button class="main">Uložiť ciele</button></form>
       <form class="card c4" data-f="basics"><h2>O mne</h2>${basicsForm(S.me)}<button class="main">Uložiť</button></form>
-      <section class="card c4"><h2>Farba</h2><div class="colors">${Object.entries(COLORS).map(([k, n]) => `<button data-a="color" data-k="${k}" data-color="${k}" aria-pressed="${k === (S.color || 'ice')}"><i></i>${n}</button>`).join('')}</div></section>
+      <section class="card c4"><h2>Farba</h2><div class="colors">${PALETTE.map(([n, h]) => `<button data-a="color" data-k="${h}" aria-pressed="${h === hexOf(S.color)}" aria-label="${n}" title="${n}" style="--c:${h}"></button>`).join('')}</div><label class="btn pickc">Vybrať vlastnú farbu<input type="color" data-c="color" value="${hexOf(S.color)}"></label><p class="hint">Farbu vidíš len ty, na všetkých svojich zariadeniach.</p></section>
       ${S.owner ? `<section class="card c4"><h2>Partia</h2><button class="main" data-a="invite">Poslať pozvánku</button><p class="hint">Ak sa odkaz dostal k niekomu cudziemu, zruš ho a pošli nový.</p><button data-a="reinvite">Zrušiť starú pozvánku</button>${Object.keys(S.people).length ? `<ul class="rows">${Object.entries(S.people).map(([id, p]) => `<li>${avatar(p.name)}<span>${esc(p.name)}</span><button class="x" data-a="kick" data-id="${id}" aria-label="Odobrať ${esc(p.name)}">×</button></li>`).join('')}</ul>` : ''}</section>` : ''}
       <section class="card c4"><h2>Účet</h2><div class="acts"><button data-a="changepass">Zmeniť heslo</button><button data-a="backup">Stiahnuť moje dáta</button><button data-a="signout">Odhlásiť sa</button></div></section></div>`;
   }
@@ -282,12 +283,13 @@ function nav() {
 const inputs = () => [...view.querySelectorAll('form[data-f] :is(input,textarea,select)')].filter(e => e.name && e.type !== 'file').map(e => [`${e.form.dataset.f}.${e.name}`, e]);
 const orig = e => e.tagName === 'SELECT' ? ([...e.options].find(o => o.defaultSelected) || e.options[0]).value : e.defaultValue;
 // Pri prekreslení nestratíme rozpísané polia v ostatných formulároch.
+const paintTheme = c => { for (const [k, v] of Object.entries(theme(c))) document.documentElement.style.setProperty(k, v); };
 let stale = false;
 function draw(saved) {
   const ready = !!(user && S.me && screen === 'app'), now = [screen, step, tab, tsec, span, date, week, month].join(), keep = now === ctx ? inputs().filter(([k, e]) => k.split('.')[0] !== saved && (e.type === 'checkbox' ? e.checked : e.value !== orig(e))).map(([k, e]) => [k, e.value]) : [];
   if (ready && !V[tab] && !S.people[tab]) tab = 'me';
   P = S.people[tab] || S; if (P !== S) { if (bar === 'rate') bar = 'steps'; if (metric === 'weight') metric = 'score'; }
-  document.documentElement.dataset.color = S.color || 'ice'; document.body.classList.toggle('in', ready);
+  paintTheme(S.color); document.body.classList.toggle('in', ready);
   $('nav').hidden = !ready; if (ready) nav();
   view.innerHTML = ready ? (S.people[tab] ? V.me() : V[tab]()) : V[screen === 'app' ? 'load' : screen]();
   const fields = new Map(inputs()); for (const [k, v] of keep) if (fields.has(k)) { const e = fields.get(k); if (e.type === 'checkbox') e.checked = true; else e.value = v; }
@@ -376,7 +378,6 @@ const F = {
   goals(f) { Object.assign(S.me, goalsOf(f)); commit('Ciele uložené', 'goals'); },
   food(f) { Object.assign(day(), { food: f.food.trim(), kcal: Math.min(20000, Math.round(val(f.kcal))) }); commit('Jedlo uložené', 'food'); },
   steps(f) { day().steps = Math.min(200000, Math.round(val(f.steps))); commit('Kroky uložené', 'steps'); },
-  sleep(f) { day().sleep = Math.min(24, val(f.sleep)); commit('Spánok uložený', 'sleep'); },
   set(f) { const reps = Math.round(val(f.reps)), ex = f.ex.trim(); if (!ex || !reps) return toast('Doplň cvik a počet opakovaní.'); (S.draft ||= { date, sets: [] }).sets.push({ ex, kg: val(f.kg), reps }); prefill = ''; commit('', 'set'); },
   act(f) { const min = Math.round(val(f.min)); if (!min) return toast('Doplň počet minút.'); (day().activities ||= []).push({ id: uid(), type: f.type, min, hard: f.hard }); commit('Aktivita pridaná', 'act'); },
   meas(f) { S.measures[week] = Object.fromEntries(Object.keys(MEAS).map(k => [k, val(f[k])])); commit('Miery uložené', 'meas'); },
@@ -406,6 +407,7 @@ const A = {
   recap() { bspan = 'month'; open('board'); }, bar(b) { bar = b.k; draw(); },
   week(b) { setWeek(addDays(week, 7 * b.n)); draw(); },
   go(b) { go(b.k); },
+  sleep(b) { const d = day(), k = +b.k; d.sleep = d.sleep === k ? 0 : k; commit(d.sleep ? 'Spánok uložený' : 'Spánok zrušený'); },
   rate(b) { const d = day(), k = +b.k; d.rate = d.rate === k ? 0 : k; commit(d.rate ? 'Hodnotenie uložené' : 'Hodnotenie zrušené'); },
   tsec(b) { tsec = b.k; draw(); },
   del(b) { if (!confirm('Zmazať tento záznam?')) return; day()[b.l] = day()[b.l].filter(i => i.id !== b.id); commit(); },
@@ -445,6 +447,7 @@ gocheck() {
 };
 const C = {
   cmp(e) { cmp = e.value; draw(); },
+  color(e) { S.color = hexOf(e.value); commit('Farba uložená'); },
   gtype(e) { gtype = e.value; draw('goal'); },
   async photo(e) { await addPic(e.files[0]); toast('Fotka uložená'); draw(); }
 };
@@ -454,7 +457,7 @@ document.addEventListener('click', e => document.querySelectorAll('.menu[open]')
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.menu[open]').forEach(m => { m.open = false; m.querySelector('summary').focus(); }); });
 document.addEventListener('click', guard(async e => { const b = e.target.closest('button'); if (b?.dataset.tab) open(b.dataset.tab); else if (b?.dataset.a) await A[b.dataset.a](b.dataset, b); }));
 document.addEventListener('change', guard(async e => { const c = e.target.dataset.c; if (c && (e.target.type !== 'file' || e.target.files.length)) await C[c](e.target); }));
-document.addEventListener('input', e => { if (e.target.name === 'ex' && $('#prev')) $('#prev').innerHTML = prev(e.target.value); });
+document.addEventListener('input', e => { if (e.target.type === 'color') paintTheme(e.target.value); if (e.target.name === 'ex' && $('#prev')) $('#prev').innerHTML = prev(e.target.value); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) remind(); });
 addEventListener('resize', paint);
 document.addEventListener('focusout', () => setTimeout(() => { if (stale && idle()) draw(); }, 150));

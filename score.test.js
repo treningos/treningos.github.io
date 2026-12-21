@@ -24,3 +24,9 @@ test('hodnotenie týždňa', () => {
   assert.equal(S({ days: {} })['Dĺžka spánku'], 'none'); assert.equal(S({ days: {} })['Regenerácia'], 'none');
 });
 test('nebezpečný odkaz neprejde', () => { assert.equal(safeUrl('javascript:alert(1)'), ''); assert.equal(safeUrl('https://a.sk/'), 'https://a.sk/'); });
+import { theme, PALETTE, hexOf, hsl, hex, contrast } from './theme.js';
+test('každá farba ostane čitateľná', () => {
+  const all = PALETTE.map(p => p[1]); for (let h = 0; h < 360; h += 15) for (const s of [0, 50, 100]) for (const l of [0, 20, 50, 80, 100]) all.push(hex(h, s, l));
+  for (const c of all) { const t = theme(c); assert.ok(contrast(t['--btn'], t['--btnink']) >= 4.5, c); assert.ok(contrast(t['--a'], '#0a0c10') >= 7, c); assert.ok(contrast(t['--b'], '#0a0c10') >= 1.4, c + contrast(t['--b'], '#0a0c10')); }
+  assert.equal(hexOf('mint'), '#43ab82'); assert.equal(hexOf('zle'), '#5b9bd3'); assert.equal(hex(...hsl('#800020')), '#800020');
+});
