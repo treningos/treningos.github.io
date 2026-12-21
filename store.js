@@ -1,5 +1,5 @@
 export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
-export const fresh = () => ({ me: null, days: {}, measures: {}, reviews: {}, people: {}, tips: [], goals: {}, draft: null, routines: {}, ratings: [], base: {} });
+export const fresh = () => ({ me: null, days: {}, measures: {}, reviews: {}, people: {}, tips: [], goals: {}, draft: null, routines: {}, ratings: [], gifs: [], reacts: [], giphy: '', reached: {}, base: {} });
 export const load = u => { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(`trening-os-u:${u}`)) }; } catch { return fresh(); } };
 export const save = (s, u) => localStorage.setItem(`trening-os-u:${u}`, JSON.stringify(s));
 export const forget = u => localStorage.removeItem(`trening-os-u:${u}`);

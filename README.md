@@ -17,6 +17,10 @@ Kľúč v `cloud.js` je verejný (publishable). Tajný kľúč do repozitára ni
 
 Každý si vytvorí a pomenuje vlastné tréningy: s cvikmi a sériami, alebo len na čas. Cviky sa po prvom tréningu uložia do šablóny. Pri ďalšom tréningu je pri každej sérii vidno minulé hodnoty; odškrtnutie prázdnej série ich prevezme. Šablóny sú súkromné, odcvičené tréningy vidí partia.
 
+## Nástenka
+
+Udalosti (`feed.js`) sa skladajú zo zápisov: tréningy so zlepšením, osobné rekordy, aktivity, splnené mesačné ciele a víťaz týždňa. Odpovedá sa iba GIFmi z GIPHY, na GIFy smajlíkmi. Kľúč GIPHY vloží správca v Nastaveniach, uložený je v databáze, nie tu. Pri zobrazení GIFu sa zariadenie spojí priamo s GIPHY.
+
 ## Férové skóre
 
 | Zložka | Body | Voči čomu |

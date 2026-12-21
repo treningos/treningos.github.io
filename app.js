@@ -2,6 +2,7 @@ import { WEIGHTS, iso, parse, addDays, monday, weekDays, strength, summarize, to
 import { uid, fresh, load, save, forget, oldState, photos, shrink } from './store.js';
 import { sb, startHash, sync, isDirty, putPhoto, delPhoto, syncPhotos } from './cloud.js';
 import { evaluate, FACTS } from './advice.js';
+import { events, GIF_URL } from './feed.js';
 import { PALETTE, hexOf, theme } from './theme.js';
 
 const today = () => iso(new Date());
@@ -256,6 +257,11 @@ const V = {
     if (sec === 'eval') return head2 + `<div class="grid">${adviceCard()}<form class="card c12" data-f="review"><h2>Týždenný update</h2>${[['good', 'Pozitíva'], ['bad', 'Negatíva'], ['focus', 'Zameranie na ďalší týždeň']].map(([k, l]) => `<label>${l}<textarea name="${k}" rows="2" maxlength="500">${esc(r[k])}</textarea></label>`).join('')}<button class="main">Uložiť update</button><p class="hint">Update vidíš len ty.</p></form></div>`;
     return head2 + `<div class="grid">${scoreCard(s, prev)}${weekBars()}${tiles(s, prev, P.me.trainGoal).replace('card c4', 'card c12 wide4')}${chartCard({ score: 'Skóre', steps: 'Kroky denne', tonnage: 'Zdvihnuté kg' })}${own ? '' : tipCards(P.tips.map(t => ({ ...t, by: P.me.name, owner: P.me.id })))}</div>`;
   },
+  feed() {
+    const list = feed();
+    return head('Nástenka', 'Čo sa v partii podarilo. Odpovedá sa iba GIFmi.', false) + `<div class="feed">${S.giphy ? '' : `<section class="card"><h2>GIFy ešte nie sú zapnuté</h2><p>${S.owner ? 'Vlož kľúč GIPHY v Nastaveniach.' : 'Zapne ich ten, kto partiu vedie.'}</p>${S.owner ? '<button data-tab="settings">Otvoriť Nastavenia</button>' : ''}</section>`}
+      ${list.length ? list.map(e => { const gs = S.gifs.filter(g => g.event === e.id && nameOf(g.user_id)); return `<article class="card ${e.kind}">${`<div class="ev">${e.kind === 'win' ? '<i class="ava" aria-hidden="true">1.</i>' : avatar(nameOf(e.who))}<div><p>${esc(e.text)}</p><small>${[e.sub && esc(e.sub), ago(e.at)].filter(Boolean).join(' · ')}</small></div>${e.up ? `<em class="up">+${num(e.up, 1)} %</em>` : ''}</div>`}${gs.length ? `<div class="gifs">${gs.map(gifCard).join('')}</div>` : ''}${S.giphy ? `<button data-a="gif" data-id="${esc(e.id)}">Odpovedať GIFom</button>` : ''}</article>`; }).join('') : '<section class="card"><p>Zatiaľ sa nič nedeje. Prvý odcvičený tréning sa tu objaví sám.</p></section>'}${S.giphy ? '<p class="hint">Powered by GIPHY</p>' : ''}</div>`;
+  },
   board() {
     const mon = bspan === 'month'; if (mon && month > thisMonth()) month = thisMonth();
     const top = `<header><div><h1>Leaderboard</h1><p>Každý voči vlastným cieľom, ako HDP na obyvateľa v parite kúpnej sily.</p></div>${mon ? when('month', monthName(month), month >= thisMonth(), 'bspan', { week: 'Týždeň', month: 'Mesiac' }, bspan) : pager('bspan', { week: 'Týždeň', month: 'Mesiac' }, bspan)}</header>`;
@@ -288,17 +294,44 @@ ${exchange()}</div></div>`;
       <form class="card c4" data-f="basics"><h2>O mne</h2>${basicsForm(S.me)}<button class="main">Uložiť</button></form>
       <section class="card c4"><h2>Farba</h2><div class="colors">${PALETTE.map(([n, h]) => `<button data-a="color" data-k="${h}" aria-pressed="${h === hexOf(S.color)}" aria-label="${n}" title="${n}" style="--c:${h}"></button>`).join('')}</div><label class="btn pickc">Vybrať vlastnú farbu<input type="color" data-c="color" value="${hexOf(S.color)}"></label><p class="hint">Farbu vidíš len ty, na všetkých svojich zariadeniach.</p></section>
       ${S.owner ? `<section class="card c4"><h2>Partia</h2><button class="main" data-a="invite">Poslať pozvánku</button><p class="hint">Ak sa odkaz dostal k niekomu cudziemu, zruš ho a pošli nový.</p><button data-a="reinvite">Zrušiť starú pozvánku</button>${Object.keys(S.people).length ? `<ul class="rows">${Object.entries(S.people).map(([id, p]) => `<li>${avatar(p.name)}<span>${esc(p.name)}</span><button class="x" data-a="kick" data-id="${id}" aria-label="Odobrať ${esc(p.name)}">×</button></li>`).join('')}</ul>` : ''}</section>` : ''}
+      ${S.owner ? `<section class="card c4"><h2>GIFy na Nástenke</h2><p>Kľúč si zadarmo vytvoríš na <a href="https://developers.giphy.com/dashboard/" target="_blank" rel="noopener noreferrer">stránke GIPHY</a>. Vložíš ho raz a platí pre celú partiu.</p><form data-f="giphy">${field('Kľúč GIPHY (API Key)', 'key', S.giphy, 'maxlength="64" autocomplete="off" spellcheck="false"')}<button class="main">Uložiť kľúč</button></form></section>` : ''}
       <section class="card c4"><h2>Účet</h2><div class="acts"><button data-a="changepass">Zmeniť heslo</button><button data-a="backup">Stiahnuť moje dáta</button><button data-a="signout">Odhlásiť sa</button></div></section></div>`;
   }
 };
 const tabs = (act, items, cur, dot) => `<div class="tabs" role="group" aria-label="Karty">${Object.entries(items).map(([k, n]) => `<button data-a="${act}" data-k="${k}" aria-pressed="${k === cur}">${n}${k === dot ? '<i></i>' : ''}</button>`).join('')}</div>`;
+// Nástenka: udalosti sa skladajú zo zápisov, odpovedá sa GIFmi a na GIFy smajlíkmi.
+const EMO = ['❤️', '😂', '🔥', '💪', '👏', '😮'];
+const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)), d = iso(new Date(t)); return m < 1 ? 'teraz' : m < 60 ? `pred ${m} min` : d === today() ? `dnes ${new Date(t).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' })}` : d === addDays(today(), -1) ? 'včera' : short(d); };
+const feed = () => events(S, today());
+const news = () => { const n = S.seen || 0; return feed().filter(e => e.who !== S.me.id && e.at > n).length + S.gifs.filter(g => g.user_id !== S.me.id && Date.parse(g.created_at) > n).length; };
+let gifFor = '', gifFound = [], gifMemo = {};
+async function findGifs(q) {
+  const box = $('#gifs .found'), say = t => { box.innerHTML = `<p class="hint">${t}</p>`; };
+  if (!gifMemo[q]) {
+    say('Hľadám…');
+    try {
+      const u = new URL(`https://api.giphy.com/v1/gifs/${q ? 'search' : 'trending'}`); u.search = new URLSearchParams({ api_key: S.giphy, limit: '24', rating: 'pg-13', ...(q ? { q, lang: 'sk' } : {}) });
+      const x = await fetch(u, { referrerPolicy: 'no-referrer' }); if (!x.ok) return say(x.status === 429 ? 'Veľa hľadaní za hodinu. Skús to neskôr.' : x.status === 401 || x.status === 403 ? 'Kľúč GIPHY neplatí. Správca ho opraví v Nastaveniach.' : 'GIFy sa nedajú načítať.');
+      gifMemo[q] = (await x.json()).data.map(g => ({ t: String(g.title || 'GIF').slice(0, 80), u: g.images?.fixed_width?.url })).filter(g => GIF_URL.test(g.u));
+    } catch { return say('Bez spojenia s GIPHY. Skús to znova.'); }
+  }
+  if ($('#gifs input').value.trim() !== q) return;
+  gifFound = gifMemo[q]; if (!gifFound.length) return say('Nič sa nenašlo, skús iné slovo.');
+  box.innerHTML = gifFound.map((g, i) => `<button data-a="sendgif" data-i="${i}" aria-label="Poslať: ${esc(g.t)}"><img src="${esc(g.u)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('');
+}
+function gifCard(g) {
+  const list = S.reacts.filter(x => x.gif_id === g.id), mine = e => list.some(x => x.emoji === e && x.user_id === S.me.id), used = EMO.filter(e => list.some(x => x.emoji === e)), who = e => list.filter(x => x.emoji === e).map(x => nameOf(x.user_id)).filter(Boolean).join(', ');
+  return `<figure class="gif"><img src="${esc(g.gif)}" alt="GIF od ${esc(nameOf(g.user_id))}" loading="lazy" referrerpolicy="no-referrer"><figcaption>${esc(nameOf(g.user_id))}, ${ago(Date.parse(g.created_at))}</figcaption>${g.user_id === S.me.id || S.owner ? `<button class="x" data-a="delgif" data-id="${esc(g.id)}" aria-label="Zmazať GIF">×</button>` : ''}
+    <div class="emo">${used.map(e => `<button data-a="react" data-id="${esc(g.id)}" data-k="${e}" aria-pressed="${mine(e)}" title="${esc(who(e))}">${e} ${list.filter(x => x.emoji === e).length}</button>`).join('')}<details class="menu"><summary aria-label="Pridať reakciu">☺+</summary><div>${EMO.map(e => `<button data-a="react" data-id="${esc(g.id)}" data-k="${e}" aria-pressed="${mine(e)}">${e}</button>`).join('')}</div></details></div></figure>`;
+}
 const authCard = (t, body) => `<div class="auth"><p class="logo">Tréning OS</p><section class="card glow"><h1>${t}</h1>${body}</section></div>`;
 function tipCards(list) {
   return list.map(t => { const u = safeUrl(t.url), p = t.photo && pics.find(x => x.id === `${t.owner}/${t.i}.jpg`); return `<section class="card c4 tipcard">${p ? `<img src="${esc(p.data)}" alt="${esc(t.ex)}">` : ''}<p class="by">${avatar(t.by)}${esc(t.by)} odporúča</p><h2>${esc(t.ex)}</h2>${t.note ? `<p>${esc(t.note)}</p>` : ''}<div class="acts">${t.k === 'food' ? '' : `<button data-a="try" data-k="${esc(t.ex)}">Vyskúšať</button>`}${u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t.k === 'food' ? 'Recept' : 'Video'}: ${esc(new URL(u).hostname.replace(/^www\./, ''))}</a>` : ''}${t.own !== undefined ? `<button class="x" data-a="deltip" data-i="${t.own}" aria-label="Zmazať tip">×</button>` : ''}</div></section>`; }).join('');
 }
 function nav() {
+  const fresh_ = tab === 'feed' ? 0 : news();
   const b = (k, n, i) => `<button data-tab="${k}" ${tab === k ? 'aria-current="page"' : ''}>${i}<span>${n}</span></button>`, ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-  $('nav').innerHTML = `<p class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M7 6v12M17 6v12M21 9v6M7 12h10"/></svg>Tréning OS</p>${b('me', 'Môj profil', avatar(S.me.name))}${b('board', 'Leaderboard', ic('M5 20v-7M12 20V4M19 20v-10'))}${b('tips', 'Tipy', ic('M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.500c.8.8 1 1.500 1 2.500h6c0-1 .2-1.700 1-2.500A6 6 0 0 0 12 3z'))}<div class="ppl"><h3>Ľudia</h3>${Object.entries(S.people).map(([id, p]) => b(id, esc(p.name), avatar(p.name))).join('') || '<p class="none">Pribudnú, keď si vytvoria účet.</p>'}</div><div class="gap"></div>${b('settings', 'Nastavenia', ic('M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4'))}`;
+  $('nav').innerHTML = `<p class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M7 6v12M17 6v12M21 9v6M7 12h10"/></svg>Tréning OS</p>${b('me', 'Môj profil', avatar(S.me.name))}${b('feed', 'Nástenka' + (fresh_ ? `<sup>${fresh_ > 9 ? '9+' : fresh_}</sup>` : ''), ic('M4 5h16v11H9l-5 4z'))}${b('board', 'Leaderboard', ic('M5 20v-7M12 20V4M19 20v-10'))}${b('tips', 'Tipy', ic('M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.500c.8.8 1 1.500 1 2.500h6c0-1 .2-1.700 1-2.500A6 6 0 0 0 12 3z'))}<div class="ppl"><h3>Ľudia</h3>${Object.entries(S.people).map(([id, p]) => b(id, esc(p.name), avatar(p.name))).join('') || '<p class="none">Pribudnú, keď si vytvoria účet.</p>'}</div><div class="gap"></div>${b('settings', 'Nastavenia', ic('M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4'))}`;
 }
 const inputs = () => [...view.querySelectorAll('form[data-f] :is(input,textarea,select)')].filter(e => e.name && e.type !== 'file').map(e => [`${e.form.dataset.f}.${e.name}`, e]);
 const orig = e => e.tagName === 'SELECT' ? ([...e.options].find(o => o.defaultSelected) || e.options[0]).value : e.defaultValue;
@@ -307,6 +340,7 @@ const paintTheme = c => { for (const [k, v] of Object.entries(theme(c))) documen
 let stale = false;
 function draw(saved) {
   const ready = !!(user && S.me && screen === 'app'), now = [screen, step, tab, tsec, dsec, wsec, gym, span, date, week, month].join(), keep = now === ctx ? inputs().filter(([k, e]) => k.split('.')[0] !== saved && (e.type === 'checkbox' ? e.checked : e.value !== orig(e))).map(([k, e]) => [k, e.value]) : [];
+  if (ready && tab === 'feed') { const top = Math.max(0, ...feed().map(e => e.at), ...S.gifs.map(g => Date.parse(g.created_at))); if (top > (S.seen || 0)) { S.seen = top; save(S, user.id); push(); } }
   if (ready && !V[tab] && !S.people[tab]) tab = 'me';
   P = S.people[tab] || S; if (P !== S) { if (bar === 'rate') bar = 'steps'; if (metric === 'weight') metric = 'score'; }
   paintTheme(S.color); document.body.classList.toggle('in', ready);
@@ -387,6 +421,8 @@ const goalsOf = f => ({ trainGoal: +f.trainGoal, stepsGoal: +f.stepsGoal, sleepG
 function addEx(ex) { const w = S.draft, h = past(S.days, ex, w.date, w.sid)[0]; if (w.ex.length < 30) w.ex.push({ ex, sets: Array.from({ length: h?.sets.length || 3 }, () => ({ kg: '', reps: '', done: false })) }); }
 function startWork(id) { const x = routines().find(y => y.id === id); S.draft = { date, rid: id, name: x.name, ex: [] }; for (const e of x.ex) addEx(e); if (prefill && !x.ex.some(e => same(e, prefill))) addEx(prefill); prefill = ''; commit(); go('gym'); }
 
+let gifTimer;
+document.addEventListener('input', e => { if (e.target.id === 'gifq') { clearTimeout(gifTimer); gifTimer = setTimeout(() => findGifs(e.target.value.trim().slice(0, 50)), 700); } });
 const F = {
   async login(f) { mail = f.email.trim(); const { error } = await sb.auth.signInWithPassword({ email: mail, password: f.password }); if (error) authError(error); },
   async signup(f) {
@@ -403,12 +439,13 @@ const F = {
   ob1(f) { Object.assign(ob, basicsOf(f)); step = 2; draw(); scrollTo(0, 0); },
   async ob2(f) { S.me = { id: user.id, ...ob, ...goalsOf(f) }; step = 1; ob = {}; if (f.old) await bringOld(); screen = 'app'; tab = 'me'; span = 'day'; commit('Hotovo, môžeš zapisovať'); scrollTo(0, 0); },
   basics(f) { Object.assign(S.me, basicsOf(f)); commit('Uložené', 'basics'); },
+  async giphy(f) { const k = f.key.trim(); if (!/^[A-Za-z0-9]{0,64}$/.test(k)) return toast('Kľúč má mať len písmená a číslice.'); const { error } = await sb.from('config').update({ giphy_key: k }).eq('id', true); if (error) throw error; S.giphy = k; gifMemo = {}; commit(k ? 'GIFy sú zapnuté' : 'GIFy sú vypnuté', 'giphy'); },
   goals(f) { Object.assign(S.me, goalsOf(f)); commit('Ciele uložené', 'goals'); },
   food(f) { Object.assign(day(), { food: f.food.trim(), kcal: Math.min(20000, Math.round(val(f.kcal))) }); commit('Jedlo uložené', 'food'); },
   steps(f) { day().steps = Math.min(200000, Math.round(val(f.steps))); commit('Kroky uložené', 'steps'); },
   addex(f) { const ex = f.ex.trim(); if (!ex) return; if (S.draft.ex.some(e => same(e.ex, ex))) return toast('Tento cvik tam už je.'); addEx(ex); commit('', 'addex'); $('[data-f=addex] input')?.scrollIntoView({ block: 'center' }); },
   routine(f) { const name = f.name.trim(), id = uid(); if (!name) return; S.routines[id] = { name, ex: [], n: Date.now(), ...(f.kind === 'time' ? { kind: 'time' } : {}) }; if (f.kind === 'time') { gym = id; commit('Tréning vytvorený', 'routine'); } else { gym = ''; startWork(id); } },
-  act(f) { const min = Math.round(val(f.min)); if (!min) return toast('Doplň počet minút.'); (day().activities ||= []).push({ id: uid(), type: S.routines[gym].name, min, hard: f.hard }); gym = ''; commit('Tréning uložený', 'act'); },
+  act(f) { const min = Math.round(val(f.min)); if (!min) return toast('Doplň počet minút.'); (day().activities ||= []).push({ id: uid(), type: S.routines[gym].name, min, hard: f.hard, at: Date.now() }); gym = ''; commit('Tréning uložený', 'act'); },
   meas(f) { S.measures[week] = Object.fromEntries(Object.keys(MEAS).map(k => [k, val(f[k])])); commit('Miery uložené', 'meas'); },
   review(f) { S.reviews[week] = { good: f.good, bad: f.bad, focus: f.focus }; commit('Update uložený', 'review'); },
   async tip(f) {
@@ -435,7 +472,19 @@ const A = {
   month(b) { month = addMonths(month, +b.n); gtype = ''; draw(); },
   recap() { bspan = 'month'; open('board'); }, bar(b) { bar = b.k; draw(); },
   week(b) { setWeek(addDays(week, 7 * b.n)); draw(); },
-    tsec(b) { tsec = b.k; draw(); },
+    gif(b) { gifFor = b.id; const d = $('#gifs'); d.querySelector('input').value = ''; d.showModal(); findGifs(''); },
+  closegif() { $('#gifs').close(); },
+  async sendgif(b) {
+    const g = gifFound[b.i], x = { id: crypto.randomUUID(), event: gifFor, user_id: user.id, gif: g.u }; $('#gifs').close();
+    const { error } = await sb.from('gifs').insert(x); if (error) throw error; S.gifs.push({ ...x, created_at: new Date().toISOString() }); save(S, user.id); draw();
+  },
+  async delgif(b) { if (!confirm('Zmazať tento GIF?')) return; const { error } = await sb.from('gifs').delete().eq('id', b.id); if (error) throw error; S.gifs = S.gifs.filter(g => g.id !== b.id); save(S, user.id); draw(); },
+  async react(b) {
+    const row = { gif_id: b.id, user_id: user.id, emoji: b.k }, is = x => x.gif_id === b.id && x.user_id === user.id && x.emoji === b.k, had = S.reacts.some(is);
+    const { error } = had ? await sb.from('reactions').delete().match(row) : await sb.from('reactions').insert(row); if (error && error.code !== '23505') throw error;
+    S.reacts = S.reacts.filter(x => !is(x)); if (!had) S.reacts.push(row); save(S, user.id); draw();
+  },
+  tsec(b) { tsec = b.k; draw(); },
   del(b) { if (!confirm('Zmazať tento záznam?')) return; day()[b.l] = day()[b.l].filter(i => i.id !== b.id); commit(); },
   gym(b) { gym = b.k; draw(); },
   dsec(b) { dsec = b.k; draw(); }, wsec(b) { wsec = b.k; draw(); },
@@ -457,7 +506,7 @@ const A = {
     const w = S.draft, sets = w.ex.flatMap(e => e.sets.filter(x => Math.round(val(x.reps)) > 0).map(x => ({ ex: e.ex, kg: Math.min(1000, val(x.kg)), reps: Math.min(10000, Math.round(val(x.reps))) })));
     if (!sets.length) return toast('Doplň aspoň jednu sériu.');
     const g = byEx(sets), cmpd = g.map(e => [e, past(S.days, e.ex, w.date, w.sid)[0]]).filter(x => x[1]), up = cmpd.filter(([e, h]) => bestOf(e.sets) > bestOf(h.sets)).length;
-    const d = S.days[w.date] ||= {}, x = { id: w.sid || uid(), name: w.name, sets }; if (w.rid) x.rid = w.rid;
+    const d = S.days[w.date] ||= {}, x = { id: w.sid || uid(), name: w.name, sets, at: (w.sid && d.sessions?.find(y => y.id === w.sid)?.at) || Date.now() }; if (w.rid) x.rid = w.rid;
     d.sessions = w.sid ? (d.sessions || []).map(y => y.id === w.sid ? x : y) : [...(d.sessions || []), x];
     if (w.rid && !w.sid) S.routines[w.rid] = { n: Date.now(), ...S.routines[w.rid], name: w.name, ex: w.ex.map(e => e.ex) };
     S.draft = null; commit(cmpd.length ? `Tréning uložený. Zlepšenie: ${up} z ${cmpd.length} cvikov.` : 'Tréning uložený. Cviky tu nabudúce nájdeš.');

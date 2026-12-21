@@ -30,3 +30,11 @@ test('každá farba ostane čitateľná', () => {
   for (const c of all) { const t = theme(c); assert.ok(contrast(t['--btn'], t['--btnink']) >= 4.5, c); assert.ok(contrast(t['--a'], '#0a0c10') >= 7, c); assert.ok(contrast(t['--b'], '#0a0c10') >= 1.4, c + contrast(t['--b'], '#0a0c10')); }
   assert.equal(hexOf('mint'), '#43ab82'); assert.equal(hexOf('zle'), '#5b9bd3'); assert.equal(hex(...hsl('#800020')), '#800020');
 });
+import { events, GIF_URL } from './feed.js';
+test('nástenka: zlepšenie, rekord, víťaz a cieľ', () => {
+  const P = (id, name, kgs, steps) => ({ me: me({ id, name }), tips: [], people: {}, days: Object.fromEntries(kgs.map((k, i) => [addDays(W, i * 2), { steps, sleep: 8, sessions: [{ id: 'x' + i, name: 'Push', at: 1000 + i, sets: [{ ex: i ? 'bench ' : 'Bench', kg: k, reps: 5 }] }] }])) });
+  const S = { ...P('aaaaaaaa', 'Matúš', [50], 3000), people: { b: { ...P('bbbbbbbb', 'Palko', [100, 106, 103], 9000), reached: { '2026-12': { at: Date.parse('2026-12-20'), label: 'Beh' } } } } }, e = events(S, '2026-12-22'), f = i => e.find(x => x.id === i);
+  assert.equal(Math.round(f('s:bbbbbbbb:x1').up), 6); assert.match(f('s:bbbbbbbb:x1').sub, /rekord: bench/); assert.equal(f('s:bbbbbbbb:x2').up, 0); assert.equal(f('s:bbbbbbbb:x2').kind, 'gym');
+  assert.match(f('w:' + W).text, /Palko/); assert.ok(f('g:bbbbbbbb:2026-12')); assert.equal(f('s:bbbbbbbb:x0').kind, 'gym'); assert.equal(events({ ...S, people: {} }, '2026-12-22').some(x => x.kind === 'win'), false);
+  assert.ok(GIF_URL.test('https://media1.giphy.com/media/v1.Y2lk/abc/200w.gif?cid=1&ct=g')); assert.ok(!GIF_URL.test('https://zlo.sk/media1.giphy.com/a.gif')); assert.ok(!GIF_URL.test('https://media.giphy.com.zlo.sk/a.gif'));
+});
