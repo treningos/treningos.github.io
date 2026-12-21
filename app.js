@@ -56,14 +56,14 @@ function tiles(s, prev, goal) {
   const r = s.raw, p = prev?.raw, pct = k => Math.round((s.c[k] || 0) * 100);
   const t = (k, v, sub, d) => `<div class="tile"><b>${v}</b>${d || '<em>&nbsp;</em>'}<div class="bar"><i style="width:${pct(k)}%"></i></div><span>${NAMES[k]}<small>${sub}</small></span></div>`;
   const pts = k => s.c[k] === null ? 'neráta sa' : `${num(s.c[k] * WEIGHTS[k])} z ${WEIGHTS[k]} b.`;
-  return `<section class="card c4"><h2>Z čoho je skóre</h2><div class="tiles">
+  return `<section class="card c4"><h2>Zloženie skóre</h2><div class="tiles">
     ${t('cons', `${r.train}${goal ? ` z ${goal}` : ''}`, pts('cons'), p && dni(r.train - p.train))}
     ${t('steps', num(r.stepsAvg), pts('steps'), p && delta(r.stepsAvg - p.stepsAvg, ' denne'))}
     ${t('prog', r.change === null ? '–' : `${r.change > 0 ? '+' : ''}${num(r.change * 100, 1)} %`, pts('prog'), r.change === null ? '<em>nie je s čím porovnať</em>' : '')}
     ${t('reg', `${num(s.c.reg * 7)} zo 7`, pts('reg'), p && dni(Math.round((s.c.reg - prev.c.reg) * 7)))}</div></section>`;
 }
 function liftCard(list, own) {
-  return `<section class="card c4"><h2>${own ? 'Moje cviky' : 'Čo cvičil(a)'}</h2>${seg('lifts', { week: 'Tento týždeň', best: 'Rekordy' }, lifts)}
+  return `<section class="card c4"><h2>${own ? 'Moje cviky' : 'Cviky'}</h2>${seg('lifts', { week: 'Tento týždeň', best: 'Rekordy' }, lifts)}
     ${list.length ? `<ul class="rows">${list.map(e => `<li><span>${esc(e.ex)}<small>${e.when || (e.ch === null ? 'prvé porovnanie nabudúce' : 'najlepšia séria')}</small></span><b>${setText(e)}${e.ch === null || e.ch === undefined ? '' : delta(e.ch * 100, ' %', 1)}</b></li>`).join('')}</ul>` : '<p class="hint">V tomto týždni zatiaľ nie je zapísaný žiadny cvik.</p>'}</section>`;
 }
 function records() {
@@ -112,31 +112,34 @@ function dayTiles() {
   const t = (n, v, g, sub) => `<div class="tile"><b>${v}</b><div class="bar"><i style="width:${Math.min(100, g * 100)}%"></i></div><span>${n}<small>${sub}</small></span></div>`;
   return `<section class="card c4 glow"><h2>${dayName(date)} v skratke</h2><div class="tiles">${t('Kroky', num(d.steps || 0), (d.steps || 0) / P.me.stepsGoal, `cieľ ${num(P.me.stepsGoal)}`)}${t('Spánok', `${num(d.sleep || 0, 1)} h`, (d.sleep || 0) / P.me.sleepGoal, d.rate ? `pocit ${d.rate} z 10` : `cieľ ${num(P.me.sleepGoal, 1)} h`)}${t('Posilňovanie', num(sets.reduce((a, x) => a + x.kg * x.reps, 0)) + ' kg', sets.length ? 1 : 0, `počet sérií: ${sets.length}`)}${t('Iná aktivita', `${num(min)} min`, min / 20, 'ráta sa od 20 min')}</div></section>`;
 }
+// Úzky riadok: vľavo názov, vpravo výber. Uloží sa hneď po zvolení.
+const pickRow = (label, c, opts, cur) => `<label class="line"><span>${label}</span><select data-c="${c}"><option value="0">Vybrať</option>${opts.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+const TEN = Array.from({ length: 10 }, (_, i) => [i + 1, `${i + 1} z 10`]);
+const hours = cur => [...new Set([...SLEEP, ...(cur ? [cur] : [])])].sort((a, b) => a - b).map(h => [h, h === 4 ? '4 h a menej' : h === 10 ? '10 h a viac' : `${num(h, 2)} h`]);
 function logCards() {
   const d = S.days[date] || {}, sets = S.draft?.sets || [], last = sets.at(-1), ex = prefill || last?.ex || '', list = dayList();
-  return `<section class="card c4" id="log"><h2>Kroky</h2><form data-f="steps">${field('Koľko krokov', 'steps', d.steps || '', int)}<button class="main">Uložiť kroky</button></form></section>
-    <section class="card c8"><h2>Spánok</h2><div class="split"><div role="group" aria-labelledby="hrsl"><p class="lab" id="hrsl">Koľko hodín si spal?</p><div class="rate hrs">${SLEEP.map(h => `<button data-a="sleep" data-k="${h}" aria-pressed="${d.sleep === h}">${h === 4 ? '≤ 4' : h === 10 ? '10 +' : num(h, 1)}</button>`).join('')}</div></div>
-      <div role="group" aria-labelledby="ratel"><p class="lab" id="ratel">Ako si sa vyspal? 1 je zle, 10 výborne</p><div class="rate">${Array.from({ length: 10 }, (_, i) => `<button data-a="rate" data-k="${i + 1}" aria-pressed="${d.rate === i + 1}">${i + 1}</button>`).join('')}</div></div></div></section>
+  return `<section class="card c4" id="log"><h2>Kroky</h2><form data-f="steps">${field('Počet krokov', 'steps', d.steps || '', int)}<button class="main">Uložiť kroky</button></form></section>
+    <section class="card c8"><h2>Spánok</h2>${pickRow('Dĺžka spánku', 'sleep', hours(d.sleep), d.sleep)}${pickRow('Kvalita spánku', 'rate', TEN, d.rate)}</section>
     <section class="card c8" id="gym"><h2>Silový tréning</h2>
       <form data-f="set">${field('Cvik', 'ex', ex, 'required maxlength="50" autocomplete="off" placeholder="Napíš názov cviku"')}<p class="hint" id="prev">${prev(ex)}</p>
       <div class="duo">${field('Váha (kg)', 'kg', last?.ex === ex ? last.kg || '' : '', dec)}${field('Opakovania', 'reps', last?.ex === ex ? last.reps : '', int + ' required')}</div><button>Pridať sériu</button></form>
       ${sets.length ? `<ul class="rows">${sets.map((s, i) => `<li><span>${esc(s.ex)}</span><b>${setText(s)}</b><button class="x" data-a="undraft" data-i="${i}" aria-label="Zmazať sériu">×</button></li>`).join('')}</ul><button class="main" data-a="finish">Uložiť tréning na ${short(S.draft.date)}</button>` : ''}</section>
     <section class="card c4"><h2>Iná aktivita</h2><form data-f="act"><label>Druh<select name="type">${ACT.map(a => `<option>${a}</option>`).join('')}</select></label><div class="duo">${field('Minúty', 'min', '', int + ' required')}<label>Náročnosť<select name="hard"><option>ľahká</option><option selected>stredná</option><option>ťažká</option></select></label></div><button class="main">Pridať aktivitu</button></form></section>
-    <section class="card c4"><h2>Jedlo</h2><form data-f="food"><label>Čo si dnes jedol (nepovinné)<textarea name="food" rows="3" maxlength="300">${esc(d.food)}</textarea></label>${field('Kalórie spolu (nepovinné)', 'kcal', d.kcal || '', int)}<button class="main">Uložiť jedlo</button></form></section>
+    <section class="card c4"><h2>Jedlo</h2><form data-f="food"><label>Jedlo za deň (nepovinné)<textarea name="food" rows="3" maxlength="300">${esc(d.food)}</textarea></label>${field('Kalórie (nepovinné)', 'kcal', d.kcal || '', int)}<button class="main">Uložiť jedlo</button></form></section>
     ${marks()}
-    ${list ? `<section class="card c12"><h2>Čo si cvičil</h2>${list}</section>` : ''}`;
+    ${list ? `<section class="card c12"><h2>Tréning a aktivity</h2>${list}</section>` : ''}`;
 }
 const nameOf = id => id === S.me.id ? S.me.name : S.people[id]?.name;
 // Hodnotenie dňa od ostatných, do skóre sa neráta.
 function marks() {
   const own = P === S, id = P.me.id, list = S.ratings.filter(x => x.target === id && x.day === date && nameOf(x.rater)), mine = list.find(x => x.rater === S.me.id)?.score;
-  return `<section class="card c8 glow"><h2>${own ? 'Ako tvoj deň hodnotia ostatní' : 'Ohodnoť tento deň'}${list.length ? `<small>priemer ${num(list.reduce((a, x) => a + x.score, 0) / list.length, 1)} z 10</small>` : ''}</h2>
-    ${own ? '' : `<div class="rate ten">${Array.from({ length: 10 }, (_, i) => `<button data-a="mark" data-k="${i + 1}" aria-pressed="${mine === i + 1}">${i + 1}</button>`).join('')}</div>`}
+  return `<section class="card c8 glow"><h2>${own ? 'Hodnotenie dňa od ostatných' : 'Hodnotenie dňa'}${list.length ? `<small>priemer ${num(list.reduce((a, x) => a + x.score, 0) / list.length, 1)} z 10</small>` : ''}</h2>
+    ${own ? '' : pickRow('Moje hodnotenie', 'mark', TEN, mine)}
     ${list.length ? `<ul class="rows">${list.map(x => `<li>${avatar(nameOf(x.rater))}<span>${esc(nameOf(x.rater))}</span><b>${num(x.score)} z 10</b></li>`).join('')}</ul>` : `<p class="hint">${own ? 'Zatiaľ nikto nehodnotil.' : 'Zatiaľ bez hodnotenia. Do skóre sa to neráta.'}</p>`}</section>`;
 }
 function otherDay() {
   const d = P.days[date] || {}, list = dayList();
-  return `<section class="card c4"><h2>Jedlo</h2>${d.food || d.kcal ? `<p class="pre">${esc(d.food)}</p>${d.kcal ? `<p><b>${num(d.kcal)} kcal</b></p>` : ''}` : '<p class="hint">Nič nezapísané.</p>'}</section>${marks()}<section class="card c12"><h2>Čo cvičil(a)</h2>${list || '<p class="hint">V tento deň bez zapísaného tréningu.</p>'}</section>`;
+  return `<section class="card c4"><h2>Jedlo</h2>${d.food || d.kcal ? `<p class="pre">${esc(d.food)}</p>${d.kcal ? `<p><b>${num(d.kcal)} kcal</b></p>` : ''}` : '<p class="hint">Nič nezapísané.</p>'}</section>${marks()}<section class="card c12"><h2>Tréning a aktivity</h2>${list || '<p class="hint">V tento deň bez zapísaného tréningu.</p>'}</section>`;
 }
 function checkin() {
   const by = {}; for (const p of pics) if (isBody(p)) by[monday(p.date)] = p;
@@ -158,10 +161,10 @@ const GOALS = { train: 'Počet tréningových dní', steps: 'Kroky spolu za mesi
 const pctBar = (p, pace) => `<div class="bar big"><i style="width:${Math.round(p * 100)}%"></i>${pace > 0 && pace < 1 ? `<u style="left:${pace * 100}%"></u>` : ''}</div>`;
 function goalForm(g) {
   const t = gtype || g?.type || 'train', same = g?.type === t ? g : {}, w = S.measures[Object.keys(S.measures).sort().filter(k => S.measures[k].weight).at(-1)]?.weight || '';
-  const body = { train: () => field('Koľko dní chceš cvičiť', 'target', same.target || S.me.trainGoal * 4, 'type="number" min="1" max="31" required'), steps: () => field('Koľko krokov spolu', 'target', same.target || S.me.stepsGoal * monthDays(month).length, 'type="number" min="1000" max="5000000" step="1000" required'),
+  const body = { train: () => field('Počet tréningových dní', 'target', same.target || S.me.trainGoal * 4, 'type="number" min="1" max="31" required'), steps: () => field('Počet krokov spolu', 'target', same.target || S.me.stepsGoal * monthDays(month).length, 'type="number" min="1000" max="5000000" step="1000" required'),
     lift: () => field('Cvik, rovnako ako ho píšeš v tréningu', 'ex', same.ex, 'required maxlength="50" autocomplete="off"') + `<div class="duo">${field('Teraz (kg)', 'start', same.start, dec + ' required')}${field('Cieľ (kg)', 'target', same.target, dec + ' required')}</div>`,
     weight: () => `<div class="duo">${field('Na začiatku (kg)', 'start', same.start || w, dec + ' required')}${field('Cieľ (kg)', 'target', same.target, dec + ' required')}</div><p class="hint">Ostatní uvidia len percento, nie kilá.</p>`,
-    own: () => field('Čo chceš dosiahnuť', 'text', same.text, 'required maxlength="80" autocomplete="off" placeholder="Napríklad zabehnúť 10 km"') + '<p class="hint">Percento si budeš posúvať sám.</p>' }[t]();
+    own: () => field('Názov cieľa', 'text', same.text, 'required maxlength="80" autocomplete="off" placeholder="Napríklad zabehnúť 10 km"') + '<p class="hint">Percento si budeš posúvať sám.</p>' }[t]();
   return `<form data-f="goal"><label>Druh cieľa<select name="type" data-c="gtype">${Object.entries(GOALS).map(([k, n]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${body}<button class="main">${g ? 'Zmeniť cieľ' : 'Stanoviť cieľ'}</button></form>`;
 }
 function goalCard() {
@@ -170,7 +173,7 @@ function goalCard() {
   if (!g) return `<section class="card glow c8" id="goal"><h2>Cieľ na ${monthName(month)}</h2>${month < now ? '<p>V tomto mesiaci si nemal stanovený cieľ.</p>' : goalForm()}</section>`;
   const state = month < now ? (p.pct >= 1 ? 'Splnené' : 'Mesiac sa skončil') : month > now ? 'Začína sa prvého' : p.pct >= 1 ? 'Splnené ešte pred koncom mesiaca' : `Zostáva ${left} ${left === 1 ? 'deň' : left < 5 ? 'dni' : 'dní'} vrátane dneška`;
   return `<section class="card glow c8 score" id="goal"><h2>Cieľ na ${monthName(month)}</h2><p class="what">${esc(p.label)}${g.type === 'weight' ? `, ${num(g.start, 1)} → ${num(g.target, 1)} kg` : ''}</p><strong>${Math.round(p.pct * 100)} %</strong>${pctBar(p.pct, gone)}<span>${p.now === null ? '' : `Teraz ${num(p.now, 1)}${p.unit}. `}${state}.${gone > 0 && gone < 1 ? ' Zvislá čiara ukazuje, koľko z mesiaca už ubehlo.' : ''}</span>
-    ${g.type === 'own' && month <= now ? `<form data-f="gpct"><label>Koľko z cieľa máš hotové<input type="range" name="pct" min="0" max="100" step="5" value="${g.pct}"></label><button>Uložiť postup</button></form>` : ''}
+    ${g.type === 'own' && month <= now ? `<form data-f="gpct"><label>Splnená časť cieľa<input type="range" name="pct" min="0" max="100" step="5" value="${g.pct}"></label><button>Uložiť postup</button></form>` : ''}
     ${month >= now ? `<details ${gtype ? 'open' : ''}><summary>Zmeniť cieľ</summary>${goalForm(g)}</details>` : ''}</section>`;
 }
 function monthView() {
@@ -179,7 +182,7 @@ function monthView() {
   const shots = P !== S ? [] : pics.filter(x => isBody(x) && monthOf(addDays(monday(x.date), 6)) === month).sort((a, b) => a.date.localeCompare(b.date)), row = (n, k, u = '') => `<li><span>${n}</span><b>${s[k] === null ? '–' : num(s[k]) + u}${p && s[k] !== null && p[k] !== null ? delta(s[k] - p[k], u) : ''}</b></li>`;
   return `<div class="grid">${goalCard()}<section class="card c4"><h2>${month < thisMonth() ? 'Recap' : 'Mesiac zatiaľ'}${p ? '<small>rozdiel oproti predošlému mesiacu</small>' : ''}</h2><ul class="rows">${row('Tréningové dni', 'train')}${row('Kroky', 'steps')}${row('Zdvihnuté', 'tonnage', ' kg')}${row('Iné aktivity', 'minutes', ' min')}${row('Priemerné týždenné skóre', 'score')}</ul></section>
     ${shots.length > 1 ? `<section class="card c8"><h2>Začiatok a koniec mesiaca</h2><div class="compare">${[shots[0], shots.at(-1)].map(x => `<figure><figcaption>${range(monday(x.date))}</figcaption><img src="${esc(x.data)}" alt="Fotka postavy, ${range(monday(x.date))}"></figure>`).join('')}</div><p class="hint">Fotky vidíš len ty.</p></section>` : ''}
-    <section class="card c4"><h2>Kto ako</h2><p>Porovnanie cieľov všetkých za tento mesiac.</p><button data-a="recap">Otvoriť mesačný leaderboard</button></section></div>`;
+    <section class="card c4"><h2>Porovnanie</h2><p>Porovnanie cieľov všetkých za tento mesiac.</p><button data-a="recap">Otvoriť mesačný leaderboard</button></section></div>`;
 }
 function monthBoard() {
   const rows = [{ ...monthStats(S, month), id: S.me.id, name: S.me.name }, ...Object.entries(S.people).map(([id, p]) => ({ ...monthStats(p, month), id, name: p.name }))];
@@ -209,13 +212,13 @@ const V = {
   newpass: () => authCard('Nové heslo', `<form data-f="newpass">${field('Nové heslo, aspoň 8 znakov', 'password', '', 'type="password" required minlength="8" maxlength="72" autocomplete="new-password"')}${field('Heslo ešte raz', 'again', '', 'type="password" required minlength="8" maxlength="72" autocomplete="new-password"')}<button class="main">Uložiť heslo</button></form>`),
   out: () => authCard('Účet nie je v partii', '<p>Tento účet už nemá prístup. Ozvi sa tomu, kto partiu vedie.</p><button data-a="signout">Odhlásiť sa</button>'),
   setup() {
-    if (step === 1) return authCard('Kto si', `<p class="hint">Krok 1 z 2</p><form data-f="ob1">${basicsForm(ob)}<button class="main">Ďalej</button></form>`);
+    if (step === 1) return authCard('Základné údaje', `<p class="hint">Krok 1 z 2</p><form data-f="ob1">${basicsForm(ob)}<button class="main">Ďalej</button></form>`);
     return authCard('Tvoje ciele', `<p class="hint">Krok 2 z 2</p><p>Podľa nich sa ti bude počítať skóre. Neskôr ich zmeníš v Nastaveniach.</p><form data-f="ob2">${goalsForm(ob)}${oldState() ? '<label class="check"><input type="checkbox" name="old" value="1"><span>Preniesť aj zápisy a fotky, ktoré som mal v tomto zariadení pred vytvorením účtu</span></label>' : ''}<button class="main">Hotovo</button></form><p class="hint">Partia uvidí tvoje meno, kroky, dĺžku spánku, jedlo, tréningy, mesačný cieľ a tipy. Fotky postavy, váhu, miery, hodnotenie spánku a týždenný update vidíš v appke len ty.</p><button class="flat" data-a="step1">Späť</button>`);
   },
   me() {
     const own = P === S, day = span === 'day', mon = span === 'month';
     const spans = { day: 'Deň', week: 'Týždeň', month: 'Mesiac' }, pick = day ? when('step', `${dayName(date)}, ${short(date)}`, date >= today(), 'span', spans, span) : mon ? when('month', monthName(month), month >= addMonths(thisMonth(), 1), 'span', spans, span) : pager('span', spans, span);
-    const top = `<header><div><h1>${own ? 'Vitaj, ' : ''}<mark>${esc(P.me.name)}</mark></h1><p>${day ? 'Jeden deň.' : mon ? 'Cieľ a recap za mesiac.' : 'Ako vyšiel celý týždeň.'}</p></div>${pick}</header>${crew()}`;
+    const top = `<header><div><h1>${own ? 'Vitaj, ' : ''}<mark>${esc(P.me.name)}</mark></h1><p>${day ? 'Denný prehľad.' : mon ? 'Mesačný cieľ a recap.' : 'Týždenný prehľad.'}</p></div>${pick}</header>${crew()}`;
     if (mon) return top + monthView();
     if (day) return top + `<div class="grid">${dayTiles()}${weekBars()}${own ? logCards() : otherDay()}</div>`;
     const s = summarize(P, week), pw = addDays(week, -7), prev = logged(pw, P) ? summarize(P, pw) : null, r = S.reviews[week] || {};
@@ -228,7 +231,7 @@ const V = {
       ${own ? adviceCard() : ''}
       ${chartCard({ score: 'Skóre', steps: 'Kroky denne', tonnage: 'Zdvihnuté kg', ...(own ? { weight: 'Váha' } : {}) })}
       ${own ? checkin() + `
-      <form class="card c4" data-f="review"><h2>Týždenný update</h2>${[['good', 'Čo išlo?'], ['bad', 'Čo nešlo?'], ['focus', 'Na čo sa zameriaš?']].map(([k, l]) => `<label>${l}<textarea name="${k}" rows="2" maxlength="500">${esc(r[k])}</textarea></label>`).join('')}<button class="main">Uložiť update</button><p class="hint">Update vidíš len ty.</p></form>` : tipCards(P.tips.map(t => ({ ...t, by: P.me.name, owner: P.me.id })))}</div>`;
+      <form class="card c4" data-f="review"><h2>Týždenný update</h2>${[['good', 'Pozitíva'], ['bad', 'Negatíva'], ['focus', 'Zameranie na ďalší týždeň']].map(([k, l]) => `<label>${l}<textarea name="${k}" rows="2" maxlength="500">${esc(r[k])}</textarea></label>`).join('')}<button class="main">Uložiť update</button><p class="hint">Update vidíš len ty.</p></form>` : tipCards(P.tips.map(t => ({ ...t, by: P.me.name, owner: P.me.id })))}</div>`;
   },
   board() {
     const mon = bspan === 'month'; if (mon && month > thisMonth()) month = thisMonth();
@@ -240,13 +243,13 @@ const V = {
     const best = k => { const r = rows.filter(s => s.c[k] !== null), m = Math.max(...r.map(s => s.c[k])); return m > 0 ? r.filter(s => s.c[k] === m).map(s => esc(s.name)).join(', ') : ''; };
     return top + `<div class="grid">
       <section class="card c8">${seg('mode', Object.fromEntries(Object.entries(M).map(([k, m]) => [k, m[0]])), mode)}<ol class="rank">${rows.map(s => `<li><button data-tab="${s.id === S.me.id ? 'me' : s.id}"><b>${1 + rows.filter(o => f(o) > f(s)).length}</b>${avatar(s.name)}<span>${esc(s.name)}${s.id === S.me.id ? ' (ty)' : ''}</span><strong>${num(f(s))} <small>${M[mode][2]}</small></strong></button></li>`).join('')}</ol>
-      <p class="hint">${mode === 'fair' ? '' : 'Absolútne číslo pre zaujímavosť. O víťazovi rozhoduje férové skóre.'}</p><details><summary>Ako sa počíta skóre</summary>${HOW}</details></section>
+      <p class="hint">${mode === 'fair' ? '' : 'Absolútne číslo pre zaujímavosť. O víťazovi rozhoduje férové skóre.'}</p><details><summary>Výpočet skóre</summary>${HOW}</details></section>
       <div class="stack c4">${rows.length > 1 ? `<section class="card glow"><h2>Najlepší v týždni</h2><ul class="rows">${Object.keys(WEIGHTS).filter(best).map(k => `<li><span>${NAMES[k]}</span><b>${best(k)}</b></li>`).join('')}</ul></section>` : ''}
 ${exchange()}</div></div>`;
   },
   tips() {
-    const T = { ex: 'Tipy na cviky', food: 'Tipy na jedlo', others: 'Čo cvičia ostatní', science: 'Podľa štúdií' };
-    const sub = { ex: 'Cviky, ktoré si navzájom odporúčate.', food: 'Jedlá, ktoré sa vám osvedčili.', others: 'Najlepšie série z posledného týždňa, keď cvičili. Ťukni na cvik a vyskúšaj ho.', science: 'Čo sa oplatí a čo netreba preháňať.' };
+    const T = { ex: 'Tipy na cviky', food: 'Tipy na jedlo', others: 'Tréningy ostatných', science: 'Podľa štúdií' };
+    const sub = { ex: 'Cviky, ktoré si navzájom odporúčate.', food: 'Jedlá, ktoré sa vám osvedčili.', others: 'Najlepšie série z posledného týždňa, keď cvičili. Ťukni na cvik a vyskúšaj ho.', science: 'Odporúčania pre spánok, pohyb a jedlo.' };
     const top = `<header><div><h1>${T[tsec]}</h1><p>${sub[tsec]}</p></div><details class="menu dots"><summary aria-label="Vybrať druh tipov"><i></i><i></i><i></i></summary><div>${Object.entries(T).map(([k, n]) => `<button data-a="tsec" data-k="${k}" aria-pressed="${k === tsec}">${n}</button>`).join('')}</div></details></header>`;
     if (tsec === 'science') return top + `<div class="grid">${[['sleep', 'Spánok a regenerácia'], ['move', 'Pohyb a tréning'], ['food', 'Jedlo']].map(([g, n]) => `<section class="card c4"><h2>${n}</h2>${FACTS.filter(f => f[0] === g).map(f => `<div class="fact"><b>${f[1]}</b><p>${f[2]}</p></div>`).join('')}</section>`).join('')}</div><p class="hint">Pre zdravých dospelých. Je to stručný výber z väčších prehľadov výskumu a odporúčaní.</p>`;
     if (tsec === 'others') {
@@ -254,7 +257,7 @@ ${exchange()}</div></div>`;
       return top + `<div class="grid">${cards || '<section class="card c12"><p>Zatiaľ nikto iný nezapísal tréning.</p></section>'}</div>`;
     }
     const food = tsec === 'food', all = [...S.tips.map((t, i) => ({ ...t, by: S.me.name, owner: S.me.id, own: i })).reverse(), ...Object.entries(S.people).flatMap(([id, p]) => (p.tips || []).map(t => ({ ...t, by: p.name, owner: id })))].filter(t => (t.k === 'food') === food);
-    return top + `<div class="grid"><form class="card c4" data-f="tip"><h2>${food ? 'Odporučiť jedlo' : 'Odporučiť cvik'}</h2>${field(food ? 'Jedlo' : 'Cvik', 'ex', '', 'required maxlength="50" autocomplete="off"')}<label>${food ? 'Z čoho je a kedy sa hodí' : 'Prečo je dobrý, na čo si dať pozor'}<textarea name="note" rows="3" maxlength="160"></textarea></label><label>Fotka, ako to vyzerá (nepovinné)<input type="file" name="photo" accept="image/*"></label>${field(food ? 'Odkaz na recept (nepovinné)' : 'Odkaz na video (nepovinné)', 'url', '', 'type="url" maxlength="300" placeholder="https://" autocomplete="off"')}<button class="main">Pridať tip</button><p class="hint">Tip aj s fotkou hneď uvidí celá partia.</p></form>
+    return top + `<div class="grid"><form class="card c4" data-f="tip"><h2>${food ? 'Odporučiť jedlo' : 'Odporučiť cvik'}</h2>${field(food ? 'Jedlo' : 'Cvik', 'ex', '', 'required maxlength="50" autocomplete="off"')}<label>${food ? 'Zloženie a popis' : 'Popis a technika'}<textarea name="note" rows="3" maxlength="160"></textarea></label><label>Fotka (nepovinné)<input type="file" name="photo" accept="image/*"></label>${field(food ? 'Odkaz na recept (nepovinné)' : 'Odkaz na video (nepovinné)', 'url', '', 'type="url" maxlength="300" placeholder="https://" autocomplete="off"')}<button class="main">Pridať tip</button><p class="hint">Tip aj s fotkou hneď uvidí celá partia.</p></form>
       ${all.length ? `<div class="tipgrid c8">${tipCards(all)}</div>` : `<section class="card c8"><p class="hint">Zatiaľ tu nie je žiadny tip. Pridaj prvý.</p></section>`}</div>`;
   },
   settings() {
@@ -407,8 +410,6 @@ const A = {
   recap() { bspan = 'month'; open('board'); }, bar(b) { bar = b.k; draw(); },
   week(b) { setWeek(addDays(week, 7 * b.n)); draw(); },
   go(b) { go(b.k); },
-  sleep(b) { const d = day(), k = +b.k; d.sleep = d.sleep === k ? 0 : k; commit(d.sleep ? 'Spánok uložený' : 'Spánok zrušený'); },
-  rate(b) { const d = day(), k = +b.k; d.rate = d.rate === k ? 0 : k; commit(d.rate ? 'Hodnotenie uložené' : 'Hodnotenie zrušené'); },
   tsec(b) { tsec = b.k; draw(); },
   del(b) { if (!confirm('Zmazať tento záznam?')) return; day()[b.l] = day()[b.l].filter(i => i.id !== b.id); commit(); },
   undraft(b) { S.draft.sets.splice(+b.i, 1); if (!S.draft.sets.length) S.draft = null; commit(); },
@@ -432,11 +433,6 @@ gocheck() {
     if (user && isDirty(S, user.id)) { await run(); if (isDirty(S, user.id) && !confirm('Niektoré zápisy sa ešte neodoslali a odhlásením ich stratíš. Odhlásiť sa aj tak?')) return; }
     const id = user?.id; await sb.auth.signOut({ scope: 'local' }); if (id) forget(id); await photos.clear(); screen = 'login'; draw();
   },
-  async mark(b) {
-    const k = +b.k, row = { rater: user.id, target: P.me.id, day: date }, had = S.ratings.find(x => x.rater === user.id && x.target === row.target && x.day === date);
-    const q = sb.from('ratings'), { error } = had?.score === k ? await q.delete().match(row) : await q.upsert({ ...row, score: k }, { onConflict: 'rater,target,day' }); if (error) throw error;
-    S.ratings = S.ratings.filter(x => x !== had); if (had?.score !== k) S.ratings.push({ ...row, score: k }); save(S, user.id); draw();
-  },
   invite() { return send('Pridaj sa k nám do Tréning OS:', inviteUrl()); },
   async reinvite() { if (!confirm('Starý odkaz prestane platiť. Kto už účet má, zostáva.')) return; const code = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''), { error } = await sb.from('invite').update({ code }).eq('id', true); if (error) throw error; S.invite = code; commit('Nová pozvánka je pripravená'); },
   async kick(b) { if (!confirm(`Odobrať ${S.people[b.id].name}? Natrvalo sa zmažú aj jeho zápisy a naspäť sa to nedá.`)) return; const { error } = await sb.from('members').delete().eq('user_id', b.id); if (error) throw error; delete S.people[b.id]; commit('Odobraté'); },
@@ -447,6 +443,13 @@ gocheck() {
 };
 const C = {
   cmp(e) { cmp = e.value; draw(); },
+  sleep(e) { day().sleep = +e.value; commit('Dĺžka spánku uložená'); },
+  rate(e) { day().rate = +e.value; commit('Kvalita spánku uložená'); },
+  async mark(e) {
+    const k = +e.value, row = { rater: user.id, target: P.me.id, day: date }, q = sb.from('ratings'), { error } = k ? await q.upsert({ ...row, score: k }, { onConflict: 'rater,target,day' }) : await q.delete().match(row);
+    if (error) { draw(); throw error; }
+    S.ratings = S.ratings.filter(x => !(x.rater === row.rater && x.target === row.target && x.day === row.day)); if (k) S.ratings.push({ ...row, score: k }); save(S, user.id); toast(k ? 'Hodnotenie uložené' : 'Hodnotenie zrušené'); draw();
+  },
   color(e) { S.color = hexOf(e.value); commit('Farba uložená'); },
   gtype(e) { gtype = e.value; draw('goal'); },
   async photo(e) { await addPic(e.files[0]); toast('Fotka uložená'); draw(); }
