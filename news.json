@@ -1,0 +1,19 @@
+[
+  {
+    "id": 2,
+    "date": "2026-12-21",
+    "items": [
+      { "t": "Preklik z Nástenky", "how": "Ťukni na udalosť, napríklad na odcvičený tréning, a otvorí sa ti presne ten deň: cviky, série, váhy aj porovnanie s minulým tréningom. Hore sa jedným ťuknutím vrátiš späť." },
+      { "t": "Čo je nové", "how": "Po každej zmene v appke ti vyskočí takéto okno. Staršie novinky nájdeš v Nastaveniach." }
+    ]
+  },
+  {
+    "id": 1,
+    "date": "2026-12-21",
+    "items": [
+      { "t": "Nástenka", "how": "V dolnom menu. Sami sa tam objavujú tréningy, rekordy, splnené ciele a víťaz týždňa. Odpovedá sa iba GIFmi, na GIFy sa reaguje smajlíkmi." },
+      { "t": "Vlastné tréningy", "how": "Môj profil, karta Tréning, + Nový tréning. Pomenuj si ho a pridaj cviky. Nabudúce tam už budú aj s minulými váhami. Ak dáš to isté čo minule, sériu len odškrtni." },
+      { "t": "Deň v štyroch kartách", "how": "Prehľad, Tréning, Spánok a kroky, Jedlo. Týždeň a mesiac otvoríš ťuknutím na dátum." }
+    ]
+  }
+]

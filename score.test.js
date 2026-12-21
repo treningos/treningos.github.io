@@ -38,3 +38,5 @@ test('nástenka: zlepšenie, rekord, víťaz a cieľ', () => {
   assert.match(f('w:' + W).text, /Palko/); assert.ok(f('g:bbbbbbbb:2026-12')); assert.equal(f('s:bbbbbbbb:x0').kind, 'gym'); assert.equal(events({ ...S, people: {} }, '2026-12-22').some(x => x.kind === 'win'), false);
   assert.ok(GIF_URL.test('https://media1.giphy.com/media/v1.Y2lk/abc/200w.gif?cid=1&ct=g')); assert.ok(!GIF_URL.test('https://zlo.sk/media1.giphy.com/a.gif')); assert.ok(!GIF_URL.test('https://media.giphy.com.zlo.sk/a.gif'));
 });
+import { readFileSync } from 'node:fs';
+test('novinky sedia s verziou', () => { const l = JSON.parse(readFileSync('news.json')), b = +readFileSync('app.js', 'utf8').match(/const BUILD = (\d+)/)[1]; assert.equal(Math.max(...l.map(x => x.id)), b); assert.deepEqual(l.map(x => x.id), l.map(x => x.id).sort((p, q) => q - p)); for (const x of l) assert.ok(x.date && x.items.every(i => i.t && i.how)); });

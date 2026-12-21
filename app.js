@@ -5,8 +5,10 @@ import { evaluate, FACTS } from './advice.js';
 import { events, GIF_URL } from './feed.js';
 import { PALETTE, hexOf, theme } from './theme.js';
 
+// Číslo najnovšej položky v news.json, ktorú tento kód už obsahuje.
+const BUILD = 2;
 const today = () => iso(new Date());
-let S = fresh(), P = S, user = null, screen = 'load', step = 1, ob = {}, mail = '', tab = 'me', date = today(), week = monday(date), mode = 'fair', metric = 'score', lifts = 'week', span = 'day', bar = 'steps', month = monthOf(date), bspan = 'week', rank = 'goal', gtype = '', gym = '', dsec = 'sum', wsec = 'sum', tsec = 'ex', pics = [], cmp = '', prefill = '', series = [], ctx = '';
+let S = fresh(), P = S, user = null, screen = 'load', step = 1, ob = {}, mail = '', tab = 'me', date = today(), week = monday(date), mode = 'fair', metric = 'score', lifts = 'week', span = 'day', bar = 'steps', month = monthOf(date), bspan = 'week', rank = 'goal', gtype = '', gym = '', dsec = 'sum', wsec = 'sum', back = false, tsec = 'ex', pics = [], cmp = '', prefill = '', series = [], ctx = '';
 const $ = s => document.querySelector(s), view = $('#view');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const num = (x, d = 0) => Number(x).toLocaleString('sk-SK', { maximumFractionDigits: d });
@@ -107,8 +109,8 @@ const byEx = sets => { const g = []; for (const x of sets) { const f = g.find(y 
 function dayList() {
   const d = P.days[date] || {}, own = P === S, del = (l, id, w) => own ? `<button class="x" data-a="del" data-l="${l}" data-id="${id}" aria-label="Zmazať ${esc(w)}">×</button>` : '';
   if (!d.sessions?.length && !d.activities?.length) return '';
-  return (d.sessions || []).map(s => `<div class="sess"><div class="top2"><h3>${esc(s.name || 'Silový tréning')}</h3>${own ? `<button data-a="editw" data-id="${s.id}">Upraviť</button>` : ''}${del('sessions', s.id, 'tréning')}</div><ul class="rows">${byEx(s.sets).map(g => { const h = past(P.days, g.ex, date, s.id)[0], b = h && bestOf(h.sets); return `<li><span>${esc(g.ex)}<small>${g.sets.map(setText).join(', ')}</small>${h ? `<small>Minule ${short(h.date)}: ${h.sets.map(setText).join(', ')}</small>` : ''}</span><b>${b ? delta((bestOf(g.sets) / b - 1) * 100, ' %', 1) : '<em>prvýkrát</em>'}</b></li>`; }).join('')}</ul></div>`).join('')
-    + (d.activities?.length ? `<ul class="rows">${d.activities.map(a => `<li><span>${esc(a.type)}<small>${a.min} min, ${esc(a.hard)}</small></span>${del('activities', a.id, a.type)}</li>`).join('')}</ul>` : '');
+  return (d.sessions || []).map(s => `<div class="sess" id="e-${s.id}"><div class="top2"><h3>${esc(s.name || 'Silový tréning')}</h3>${own ? `<button data-a="editw" data-id="${s.id}">Upraviť</button>` : ''}${del('sessions', s.id, 'tréning')}</div><ul class="rows">${byEx(s.sets).map(g => { const h = past(P.days, g.ex, date, s.id)[0], b = h && bestOf(h.sets); return `<li><span>${esc(g.ex)}<small>${g.sets.map(setText).join(', ')}</small>${h ? `<small>Minule ${short(h.date)}: ${h.sets.map(setText).join(', ')}</small>` : ''}</span><b>${b ? delta((bestOf(g.sets) / b - 1) * 100, ' %', 1) : '<em>prvýkrát</em>'}</b></li>`; }).join('')}</ul></div>`).join('')
+    + (d.activities?.length ? `<ul class="rows">${d.activities.map(a => `<li id="e-${a.id}"><span>${esc(a.type)}<small>${a.min} min, ${esc(a.hard)}</small></span>${del('activities', a.id, a.type)}</li>`).join('')}</ul>` : '');
 }
 // Tréningy si každý vytvorí sám: s cvikmi a sériami, alebo len na čas (kind 'time').
 const routines = () => Object.entries(S.routines).map(([id, x]) => ({ ...x, id })).filter(x => !x.hidden).sort((a, b) => (a.n || 0) - (b.n || 0));
@@ -245,7 +247,7 @@ const V = {
   me() {
     const own = P === S, day = span === 'day', mon = span === 'month';
     const spans = { day: 'Deň', week: 'Týždeň', month: 'Mesiac' }, pick = day ? when('step', `${dayName(date)}, ${short(date)}`, date >= today(), 'span', spans, span) : mon ? when('month', monthName(month), month >= addMonths(thisMonth(), 1), 'span', spans, span) : pager('span', spans, span);
-    const top = `<header><div><h1>${own ? 'Vitaj, ' : ''}<mark>${esc(P.me.name)}</mark></h1><p>${day ? 'Denný prehľad.' : mon ? 'Mesačný cieľ a recap.' : 'Týždenný prehľad.'}</p></div>${pick}</header>${crew()}`;
+    const top = `<header><div><h1>${own ? 'Vitaj, ' : ''}<mark>${esc(P.me.name)}</mark></h1><p>${day ? 'Denný prehľad.' : mon ? 'Mesačný cieľ a recap.' : 'Týždenný prehľad.'}</p></div>${pick}</header>${back ? '<button class="flat" data-a="backfeed">‹ Späť na Nástenku</button>' : ''}${crew()}`;
     if (mon) return top + monthView();
     if (day) return top + tabs('dsec', own ? DSEC : { sum: DSEC.sum, gym: DSEC.gym, food: DSEC.food }, !own && dsec === 'body' ? 'sum' : dsec, S.draft && own ? 'gym' : '') + `<div class="grid">${daySection()}</div>`;
     const s = summarize(P, week), pw = addDays(week, -7), prev = logged(pw, P) ? summarize(P, pw) : null, r = S.reviews[week] || {};
@@ -260,11 +262,11 @@ const V = {
   feed() {
     const list = feed();
     return head('Nástenka', 'Čo sa v partii podarilo. Odpovedá sa iba GIFmi.', false) + `<div class="feed">${S.giphy ? '' : `<section class="card"><h2>GIFy ešte nie sú zapnuté</h2><p>${S.owner ? 'Vlož kľúč GIPHY v Nastaveniach.' : 'Zapne ich ten, kto partiu vedie.'}</p>${S.owner ? '<button data-tab="settings">Otvoriť Nastavenia</button>' : ''}</section>`}
-      ${list.length ? list.map(e => { const gs = S.gifs.filter(g => g.event === e.id && nameOf(g.user_id)); return `<article class="card ${e.kind}">${`<div class="ev">${e.kind === 'win' ? '<i class="ava" aria-hidden="true">1.</i>' : avatar(nameOf(e.who))}<div><p>${esc(e.text)}</p><small>${[e.sub && esc(e.sub), ago(e.at)].filter(Boolean).join(' · ')}</small></div>${e.up ? `<em class="up">+${num(e.up, 1)} %</em>` : ''}</div>`}${gs.length ? `<div class="gifs">${gs.map(gifCard).join('')}</div>` : ''}${S.giphy ? `<button data-a="gif" data-id="${esc(e.id)}">Odpovedať GIFom</button>` : ''}</article>`; }).join('') : '<section class="card"><p>Zatiaľ sa nič nedeje. Prvý odcvičený tréning sa tu objaví sám.</p></section>'}${S.giphy ? '<p class="hint">Powered by GIPHY</p>' : ''}</div>`;
+      ${list.length ? list.map(e => { const gs = S.gifs.filter(g => g.event === e.id && nameOf(g.user_id)); return `<article class="card ${e.kind}">${`<button class="ev" data-a="goev" data-id="${esc(e.id)}">${e.kind === 'win' ? '<i class="ava" aria-hidden="true">1.</i>' : avatar(nameOf(e.who))}<span><b>${esc(e.text)}</b><small>${[e.sub && esc(e.sub), ago(e.at)].filter(Boolean).join(' · ')}</small></span>${e.up ? `<em class="up">+${num(e.up, 1)} %</em>` : ''}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`}${gs.length ? `<div class="gifs">${gs.map(gifCard).join('')}</div>` : ''}${S.giphy ? `<button data-a="gif" data-id="${esc(e.id)}">Odpovedať GIFom</button>` : ''}</article>`; }).join('') : '<section class="card"><p>Zatiaľ sa nič nedeje. Prvý odcvičený tréning sa tu objaví sám.</p></section>'}${S.giphy ? '<p class="hint">Powered by GIPHY</p>' : ''}</div>`;
   },
   board() {
     const mon = bspan === 'month'; if (mon && month > thisMonth()) month = thisMonth();
-    const top = `<header><div><h1>Leaderboard</h1><p>Každý voči vlastným cieľom, ako HDP na obyvateľa v parite kúpnej sily.</p></div>${mon ? when('month', monthName(month), month >= thisMonth(), 'bspan', { week: 'Týždeň', month: 'Mesiac' }, bspan) : pager('bspan', { week: 'Týždeň', month: 'Mesiac' }, bspan)}</header>`;
+    const top = `${back ? '<button class="flat" data-a="backfeed">‹ Späť na Nástenku</button>' : ''}<header><div><h1>Leaderboard</h1><p>Každý voči vlastným cieľom, ako HDP na obyvateľa v parite kúpnej sily.</p></div>${mon ? when('month', monthName(month), month >= thisMonth(), 'bspan', { week: 'Týždeň', month: 'Mesiac' }, bspan) : pager('bspan', { week: 'Týždeň', month: 'Mesiac' }, bspan)}</header>`;
     if (mon) return top + monthBoard();
     const rows = [S, ...Object.values(S.people)].map(p => summarize(p, week));
     const M = { fair: ['Férové skóre', s => total(s.c), 'b.'], tonnage: ['Zdvihnuté kg', s => s.raw.tonnage, 'kg'], stepsAvg: ['Kroky', s => s.raw.stepsAvg, 'denne'] }, f = M[mode][1];
@@ -295,7 +297,7 @@ ${exchange()}</div></div>`;
       <section class="card c4"><h2>Farba</h2><div class="colors">${PALETTE.map(([n, h]) => `<button data-a="color" data-k="${h}" aria-pressed="${h === hexOf(S.color)}" aria-label="${n}" title="${n}" style="--c:${h}"></button>`).join('')}</div><label class="btn pickc">Vybrať vlastnú farbu<input type="color" data-c="color" value="${hexOf(S.color)}"></label><p class="hint">Farbu vidíš len ty, na všetkých svojich zariadeniach.</p></section>
       ${S.owner ? `<section class="card c4"><h2>Partia</h2><button class="main" data-a="invite">Poslať pozvánku</button><p class="hint">Ak sa odkaz dostal k niekomu cudziemu, zruš ho a pošli nový.</p><button data-a="reinvite">Zrušiť starú pozvánku</button>${Object.keys(S.people).length ? `<ul class="rows">${Object.entries(S.people).map(([id, p]) => `<li>${avatar(p.name)}<span>${esc(p.name)}</span><button class="x" data-a="kick" data-id="${id}" aria-label="Odobrať ${esc(p.name)}">×</button></li>`).join('')}</ul>` : ''}</section>` : ''}
       ${S.owner ? `<section class="card c4"><h2>GIFy na Nástenke</h2><p>Kľúč si zadarmo vytvoríš na <a href="https://developers.giphy.com/dashboard/" target="_blank" rel="noopener noreferrer">stránke GIPHY</a>. Vložíš ho raz a platí pre celú partiu.</p><form data-f="giphy">${field('Kľúč GIPHY (API Key)', 'key', S.giphy, 'maxlength="64" autocomplete="off" spellcheck="false"')}<button class="main">Uložiť kľúč</button></form></section>` : ''}
-      <section class="card c4"><h2>Účet</h2><div class="acts"><button data-a="changepass">Zmeniť heslo</button><button data-a="backup">Stiahnuť moje dáta</button><button data-a="signout">Odhlásiť sa</button></div></section></div>`;
+      <section class="card c4"><h2>Účet</h2><div class="acts"><button data-a="changepass">Zmeniť heslo</button><button data-a="shownews">Čo je nové</button><button data-a="backup">Stiahnuť moje dáta</button><button data-a="signout">Odhlásiť sa</button></div></section></div>`;
   }
 };
 const tabs = (act, items, cur, dot) => `<div class="tabs" role="group" aria-label="Karty">${Object.entries(items).map(([k, n]) => `<button data-a="${act}" data-k="${k}" aria-pressed="${k === cur}">${n}${k === dot ? '<i></i>' : ''}</button>`).join('')}</div>`;
@@ -349,11 +351,11 @@ function draw(saved) {
   const fields = new Map(inputs()); for (const [k, v] of keep) if (fields.has(k)) { const e = fields.get(k); if (e.type === 'checkbox') e.checked = true; else e.value = v; }
   ctx = now; stale = false; paint();
 }
-function open(t) { tab = t; draw(); scrollTo(0, 0); $('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+function open(t) { tab = t; back = false; draw(); scrollTo(0, 0); $('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
 const go = id => $('#' + id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 // V nedeľu za tento týždeň, v pondelok a utorok ešte za minulý, ak sa v ňom niečo zapisovalo.
 function remind() {
-  if (screen !== 'app' || !S.me || $('#ask').open) return;
+  if (screen !== 'app' || !S.me || document.querySelector('dialog[open]')) return;
   const ask = (d, h, t, b) => { const a = $('#ask'); delete a.dataset.w; delete a.dataset.m; Object.assign(a.dataset, d); a.querySelector('h2').textContent = h; a.querySelector('p').textContent = t; a.querySelector('.main').textContent = b; save(S, user.id); a.showModal(); };
   // Prvý týždeň v mesiaci raz ponúkne recap za minulý mesiac.
   const pm = addMonths(thisMonth(), -1);
@@ -378,7 +380,8 @@ function run() {
       if (r.bad) { console.error(r.bad); toast('Niektorý zápis sa neuložil. Skontroluj, či nie je príliš dlhý.'); }
       if (!S.member && getInvite() && await joinCrew()) { again = true; return; }
       const next = !S.member ? 'out' : ['newpass'].includes(screen) ? screen : S.me ? 'app' : 'setup';
-      if (next !== screen) { screen = next; draw(); if (screen === 'app') remind(); } else if (r.changed || stale) refresh();
+      if (next !== screen) { screen = next; draw(); } else if (r.changed || stale) refresh();
+      if (screen === 'app') checkNews().then(shown => { if (!shown) remind(); });
       if (S.member) syncPhotos(S, u.id).then(async hit => { if (hit && user === u) { pics = await photos.all(); refresh(); } }).catch(console.warn);
       if (r.dirty && !r.bad) again = true;
     } catch (e) { console.warn(e); $('#net').hidden = false; }
@@ -392,7 +395,7 @@ async function onAuth(event, session) {
   if (user?.id === session.user.id) { if (event === 'PASSWORD_RECOVERY') draw(); return; }
   user = session.user; S = P = migrate(load(user.id)); ob = {}; step = 1; tab = 'me'; localStorage.setItem('trening-os-seen', '1');
   if (screen !== 'newpass') screen = S.me && S.member ? 'app' : 'load';
-  pics = await photos.all().catch(() => []); draw(); navigator.storage?.persist?.(); await run(); remind();
+  pics = await photos.all().catch(() => []); draw(); navigator.storage?.persist?.(); await run();
 }
 const getInvite = () => localStorage.getItem('trening-os-invite') || '';
 const readInvite = t => { const m = String(t).match(/#join=([a-z0-9]{20,64})/) || String(t).trim().match(/^([a-z0-9]{20,64})$/); if (m) localStorage.setItem('trening-os-invite', m[1]); return !!m; };
@@ -421,6 +424,19 @@ const goalsOf = f => ({ trainGoal: +f.trainGoal, stepsGoal: +f.stepsGoal, sleepG
 function addEx(ex) { const w = S.draft, h = past(S.days, ex, w.date, w.sid)[0]; if (w.ex.length < 30) w.ex.push({ ex, sets: Array.from({ length: h?.sets.length || 3 }, () => ({ kg: '', reps: '', done: false })) }); }
 function startWork(id) { const x = routines().find(y => y.id === id); S.draft = { date, rid: id, name: x.name, ex: [] }; for (const e of x.ex) addEx(e); if (prefill && !x.ex.some(e => same(e, prefill))) addEx(prefill); prefill = ''; commit(); go('gym'); }
 
+// Čo je nové: news.json sa sťahuje čerstvé, aby sa o zmene dozvedel aj ten, kto má appku otvorenú.
+let news_ = [], newsAt = 0;
+function showNews(list, from) {
+  const d = $('#news'), l = list.filter(n => n.id > from && n.id <= BUILD); if (!l.length || document.querySelector('dialog[open]')) return false;
+  d.querySelector('.list').innerHTML = l.map(n => `<h3>${short(n.date)}</h3>${n.items.map(i => `<div class="fact"><b>${esc(i.t)}</b><p>${esc(i.how)}</p></div>`).join('')}`).join(''); d.showModal(); d.querySelector('.list').scrollTop = 0; return true;
+}
+async function checkNews() {
+  if (Date.now() - newsAt > 120000) {
+    try { const x = await fetch('news.json', { cache: 'no-store' }); if (x.ok) { const l = await x.json(); if (Array.isArray(l)) { news_ = l; newsAt = Date.now(); } } } catch { }
+  }
+  $('#upd').hidden = !(user && news_.some(n => n.id > BUILD));
+  if (screen === 'app' && S.me && (S.news || 0) < BUILD && news_.length) return showNews(news_, S.news || 0);
+}
 let gifTimer;
 document.addEventListener('input', e => { if (e.target.id === 'gifq') { clearTimeout(gifTimer); gifTimer = setTimeout(() => findGifs(e.target.value.trim().slice(0, 50)), 700); } });
 const F = {
@@ -437,7 +453,7 @@ const F = {
   async forgot(f) { mail = f.email.trim(); const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: backTo() }); if (error) return authError(error); toast('Ak účet existuje, odkaz je na ceste.'); screen = 'login'; draw(); },
   async newpass(f) { if (f.password !== f.again) return toast('Heslá sa nezhodujú.'); const { error } = await sb.auth.updateUser({ password: f.password }); if (error) return authError(error); toast('Heslo je zmenené'); screen = S.me ? 'app' : 'load'; ctx = ''; draw(); run(); },
   ob1(f) { Object.assign(ob, basicsOf(f)); step = 2; draw(); scrollTo(0, 0); },
-  async ob2(f) { S.me = { id: user.id, ...ob, ...goalsOf(f) }; step = 1; ob = {}; if (f.old) await bringOld(); screen = 'app'; tab = 'me'; span = 'day'; commit('Hotovo, môžeš zapisovať'); scrollTo(0, 0); },
+  async ob2(f) { S.me = { id: user.id, ...ob, ...goalsOf(f) }; S.news = BUILD; step = 1; ob = {}; if (f.old) await bringOld(); screen = 'app'; tab = 'me'; span = 'day'; commit('Hotovo, môžeš zapisovať'); scrollTo(0, 0); },
   basics(f) { Object.assign(S.me, basicsOf(f)); commit('Uložené', 'basics'); },
   async giphy(f) { const k = f.key.trim(); if (!/^[A-Za-z0-9]{0,64}$/.test(k)) return toast('Kľúč má mať len písmená a číslice.'); const { error } = await sb.from('config').update({ giphy_key: k }).eq('id', true); if (error) throw error; S.giphy = k; gifMemo = {}; commit(k ? 'GIFy sú zapnuté' : 'GIFy sú vypnuté', 'giphy'); },
   goals(f) { Object.assign(S.me, goalsOf(f)); commit('Ciele uložené', 'goals'); },
@@ -472,7 +488,21 @@ const A = {
   month(b) { month = addMonths(month, +b.n); gtype = ''; draw(); },
   recap() { bspan = 'month'; open('board'); }, bar(b) { bar = b.k; draw(); },
   week(b) { setWeek(addDays(week, 7 * b.n)); draw(); },
-    gif(b) { gifFor = b.id; const d = $('#gifs'); d.querySelector('input').value = ''; d.showModal(); findGifs(''); },
+    goev(b) {
+    const e = feed().find(x => x.id === b.id); if (!e) return;
+    if (e.kind === 'win') { bspan = 'week'; mode = 'fair'; setWeek(e.week); open('board'); }
+    else {
+      if (e.month) { span = 'month'; month = e.month; } else { span = 'day'; date = e.day; week = monday(date); dsec = e.ref ? 'gym' : 'sum'; }
+      open(e.who === S.me.id ? 'me' : e.who);
+    }
+    back = true; draw();
+    const x = e.ref && $(`#e-${e.ref}`); if (x) { x.classList.add('hit'); x.scrollIntoView({ block: 'center' }); }
+  },
+  backfeed() { open('feed'); },
+  shownews() { showNews(news_, 0); },
+  closenews() { $('#news').close(); S.news = Math.max(S.news || 0, BUILD); save(S, user.id); push(); remind(); },
+  reload() { location.reload(); },
+  gif(b) { gifFor = b.id; const d = $('#gifs'); d.querySelector('input').value = ''; d.showModal(); findGifs(''); },
   closegif() { $('#gifs').close(); },
   async sendgif(b) {
     const g = gifFound[b.i], x = { id: crypto.randomUUID(), event: gifFor, user_id: user.id, gif: g.u }; $('#gifs').close();
