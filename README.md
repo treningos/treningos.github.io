@@ -24,6 +24,12 @@ Súhrn obsahuje meno, náhodné ID, body a týždenné čísla (tréningy, kroky
 
 Nad cieľ sa body nepridávajú. Váhy a hranice sú dohoda, nie vedecká norma; menia sa na začiatku `score.js`. Všetci musia používať rovnakú verziu.
 
+## Vyhodnotenie a tipy
+
+`advice.js` porovnáva týždeň s odporúčaniami pre zdravých dospelých a pri každom bode uvádza zdroj. Hranice pocitu zo spánku a rada ubrať sú vlastný odhad. Hodnotenie spánku od 1 do 10 sa do skóre neráta a neposiela.
+
+Text posledných 5 tipov ide v týždennom súhrne. Tip s fotkou sa posiela samostatným odkazom (`#p=`), v ktorom je zmenšenina do približne 7 kB.
+
 ## Mesačný cieľ
 
 Každý si na mesiac stanoví jeden cieľ: tréningové dni, kroky, váhu na cviku, telesnú váhu alebo vlastný. Porovnáva sa percento splnenia vlastného cieľa. Pri telesnej váhe sa posiela len percento. Súhrn obsahuje aktuálny a predošlý mesiac, takže recap sa doplní prvým odkazom poslaným po konci mesiaca.

@@ -22,13 +22,23 @@ export const photos = {
   del: id => run('readwrite', s => s.delete(id)),
   clear: () => run('readwrite', s => s.clear())
 };
-export async function shrink(file) {
+export async function shrink(file, max = 1400) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image(); img.src = url; await img.decode();
-    const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     return c.toDataURL('image/jpeg', 0.82);
   } finally { URL.revokeObjectURL(url); }
+}
+// Zmenšenina do odkazu: najviac asi 7 kB, aby prešla cez správu.
+export async function thumb(data) {
+  const img = new Image(); img.src = data; await img.decode(); let out = '';
+  for (const [size, q] of [[340, .6], [300, .5], [260, .42], [220, .36], [170, .3]]) {
+    const k = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    out = c.toDataURL('image/jpeg', q); if (out.length < 9500) break;
+  }
+  return out;
 }

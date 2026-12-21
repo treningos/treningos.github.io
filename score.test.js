@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { monday, addDays, summarize, total, progressScore, encode, decode, goalProgress, monthStats, monthDays, addMonths } from './score.js';
+import { monday, addDays, summarize, total, progressScore, encode, decode, goalProgress, monthStats, monthDays, addMonths, encodeTip, decodeTip } from './score.js'; import { evaluate, FACTS, SOURCES } from './advice.js';
 const W = '2026-12-14', me = (o = {}) => ({ id: 'abcdef12', name: 'Žofia', level: 1, trainGoal: 3, stepsGoal: 8000, sleepGoal: 7, ...o });
 const build = (kg, steps) => { const days = {}; for (let i = 0; i < 7; i++) days[addDays(W, i)] = { steps, sleep: 8, sessions: i < 3 ? [{ sets: [{ ex: 'Drep', kg: kg * 1.02, reps: 5 }] }] : [] }; days[addDays(W, -7)] = { sessions: [{ sets: [{ ex: 'drep ', kg, reps: 5 }] }] }; return days; };
 test('týždeň začína pondelkom aj cez zmenu času a roka', () => { assert.equal(monday('2026-12-20'), W); assert.equal(monday('2027-01-01'), '2026-12-28'); assert.equal(addDays('2026-10-24', 2), '2026-10-26'); });
@@ -22,3 +22,11 @@ test('mesačné ciele sa merajú voči vlastnému začiatku', () => {
 });
 test('číslo váhy sa v odkaze neposiela', () => { const s = JSON.stringify(summarize({ me: me(), days: {}, measures: { [W]: { weight: 81.7 } }, goals: { '2026-12': { type: 'weight', start: 93.3, target: 77.7 } } }, W)); assert.ok(s.includes('Zmena váhy')); assert.ok(!/81\.7|93\.3|77\.7/.test(s)); });
 test('rozbehnutý týždeň nekazí mesačný priemer skóre', () => { const st = { me: me(), days: build(40, 8000), measures: {}, goals: {} }; st.days['2026-12-21'] = { steps: 1 }; assert.equal(monthStats(st, '2026-12', '2026-12-21').score, monthStats(st, '2026-12', '2026-12-20').score); });
+test('tip s fotkou prejde odkazom, cudzí obsah nie', () => { const tip = { i: 'abc12345', k: 'food', ex: 'Ovsená kaša', note: 'Pred tréningom', url: '' }, j = 'data:image/jpeg;base64,/9j/4AA+/w=='; const d = decodeTip('https://x/#p=' + encodeTip(me(), tip, j)); assert.deepEqual(d.tip, tip); assert.equal(d.photo, j); assert.equal(decodeTip('#p=' + encodeTip(me(), tip) + '.PHN2Zz4').photo, ''); assert.throws(() => decodeTip('#p=abc')); });
+test('hodnotenie týždňa', () => {
+  const mk = (sleep, rate, steps, train) => ({ days: Object.fromEntries(Array.from({ length: 7 }, (_, i) => [addDays(W, i), { sleep, rate, steps, sessions: i < train ? [{ sets: [{ ex: 'Drep', kg: 50, reps: 5 }] }] : [], activities: i < 2 ? [{ min: 40, hard: 'ťažká' }] : [] }])) }), S = s => Object.fromEntries(evaluate(s, W).map(x => [x.t, x.s]));
+  assert.deepEqual(S(mk(7.5, 8, 9000, 3)), { 'Dĺžka spánku': 'good', 'Kvalita spánku': 'good', Kroky: 'good', 'Posilňovanie': 'good', 'Kondícia': 'good', 'Regenerácia': 'good' });
+  assert.deepEqual(S(mk(6, 4, 5000, 1)), { 'Dĺžka spánku': 'up', 'Kvalita spánku': 'up', Kroky: 'up', 'Posilňovanie': 'up', 'Kondícia': 'good', 'Regenerácia': 'down' });
+  assert.equal(S({ days: {} })['Dĺžka spánku'], 'none'); assert.equal(S({ days: {} })['Regenerácia'], 'none');
+  for (const f of FACTS) assert.ok(SOURCES[f[3]]);
+});

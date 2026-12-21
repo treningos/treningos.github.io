@@ -103,7 +103,7 @@ function week1(state, week) {
     },
     raw: { train, stepsAvg, change, tonnage: Math.round(tonnage), minutes },
     ex: exercises(days, week).slice(0, 8),
-    tips: (state.tips || []).slice(-5)
+    tips: (state.tips || []).slice(-5).map(cleanTip)
   };
 }
 
@@ -116,6 +116,8 @@ export function total(c) {
 
 // Od iných ľudí berieme len bežné https odkazy.
 export const safeUrl = u => { try { const x = new URL(String(u)); return x.protocol === 'https:' && x.href.length <= 300 ? x.href : ''; } catch { return ''; } };
+const str = (x, l) => String(x ?? '').trim().slice(0, l);
+export const cleanTip = t => ({ i: /^[a-z0-9]{6,40}$/.test(t.i) ? t.i : '', k: t.k === 'food' ? 'food' : 'ex', ex: str(t.ex, 50), note: str(t.note, 160), url: safeUrl(t.url) });
 const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
 export const encode = s => b64(JSON.stringify(s));
@@ -128,13 +130,24 @@ export function decode(text) {
   if (!o || !/^[a-z0-9]{6,40}$/.test(o.id) || !/^\d{4}-\d\d-\d\d$/.test(o.week) || typeof o.name !== 'string' || !o.c || !o.raw || monday(o.week) !== o.week)
     throw new Error('Toto nie je platný týždenný súhrn.');
   const n = (x, max) => clamp(x, 0, max);
-  const list = (x, max) => Array.isArray(x) ? x.slice(0, max).filter(i => i && typeof i.ex === 'string' && i.ex.trim()) : [], str = (x, l) => String(x ?? '').trim().slice(0, l);
+  const list = (x, max) => Array.isArray(x) ? x.slice(0, max).filter(i => i && typeof i.ex === 'string' && i.ex.trim()) : [];
   return {
     id: o.id, name: o.name.trim().slice(0, 30) || 'Bez mena', week: o.week,
     c: { cons: clamp(o.c.cons), steps: clamp(o.c.steps), prog: o.c.prog === null ? null : clamp(o.c.prog), reg: clamp(o.c.reg) },
     raw: { train: n(o.raw.train, 7), stepsAvg: n(o.raw.stepsAvg, 200000), change: o.raw.change === null ? null : clamp(o.raw.change, -1, 10), tonnage: n(o.raw.tonnage, 1e7), minutes: n(o.raw.minutes, 10080) },
     ex: list(o.ex, 8).map(e => ({ ex: str(e.ex, 50), kg: n(e.kg, 1000), reps: n(e.reps, 10000), ch: e.ch === null || e.ch === undefined ? null : clamp(e.ch, -1, 10) })),
     mo: (Array.isArray(o.mo) ? o.mo.slice(0, 2) : []).filter(x => x && /^\d{4}-(0[1-9]|1[0-2])$/.test(x.m)).map(x => ({ m: x.m, train: n(x.train, 31), steps: n(x.steps, 6e6), tonnage: n(x.tonnage, 4e7), minutes: n(x.minutes, 44640), score: x.score === null || x.score === undefined ? null : n(x.score, 100), g: x.g && str(x.g.label, 80) ? { label: str(x.g.label, 80), pct: clamp(x.g.pct) } : null })),
-    tips: list(o.tips, 5).map(t => ({ ex: str(t.ex, 50), note: str(t.note, 160), url: safeUrl(t.url) }))
+    tips: list(o.tips, 5).map(cleanTip)
   };
+}
+
+// Jeden tip aj s malou fotkou: #p=<údaje>.<jpeg v base64url>
+export const encodeTip = (me, tip, jpeg = '') => `${b64(JSON.stringify({ id: me.id, name: me.name, tip: cleanTip(tip) }))}${jpeg ? '.' + jpeg.replace(/^data:image\/jpeg;base64,/, '').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : ''}`;
+export function decodeTip(text) {
+  const m = String(text).match(/#p=([\w-]+)(?:\.([\w-]+))?/); let o;
+  try { o = JSON.parse(unb64(m[1])); } catch { throw new Error('Odkaz s tipom je poškodený alebo neúplný.'); }
+  const tip = o?.tip && cleanTip(o.tip);
+  if (!tip?.i || !tip.ex || !/^[a-z0-9]{6,40}$/.test(o.id) || typeof o.name !== 'string') throw new Error('Toto nie je platný tip.');
+  const raw = (m[2] || '').replace(/-/g, '+').replace(/_/g, '/');
+  return { id: o.id, name: str(o.name, 30) || 'Bez mena', tip, photo: raw.startsWith('/9j/') && raw.length < 60000 ? `data:image/jpeg;base64,${raw}${'='.repeat(-raw.length & 3)}` : '' };
 }
