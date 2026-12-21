@@ -224,6 +224,7 @@ function monthBoard() {
     <p class="hint">Každý sa meria voči cieľu, ktorý si stanovil sám.</p></section>
     <div class="stack c4">${rows.length > 1 ? `<section class="card glow"><h2>Najviac v mesiaci</h2><ul class="rows">${[['Tréningové dni', 'train'], ['Kroky', 'steps'], ['Zdvihnuté kg', 'tonnage'], ['Minúty aktivít', 'minutes']].filter(([, k]) => best(k)).map(([n, k]) => `<li><span>${n}</span><b>${best(k)}</b></li>`).join('')}</ul></section>` : ''}${exchange()}</div></div>`;
 }
+async function newInvite() { const code = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''), { error } = await sb.from('invite').update({ code }).eq('id', true); if (error) throw error; S.invite = code; }
 const inviteUrl = () => `${location.origin}${location.pathname}#join=${S.invite}`;
 const exchange = () => S.owner ? `<section class="card"><h2>Pozvať ľudí</h2><p>Kto dostane odkaz, vytvorí si účet a hneď sa tu objaví.</p><button class="main" data-a="invite">Poslať pozvánku</button></section>` : '';
 function adviceCard() {
@@ -239,7 +240,7 @@ const V = {
   forgot: () => authCard('Zabudnuté heslo', `<p>Pošleme ti e-mail s odkazom, cez ktorý si nastavíš nové.</p><form data-f="forgot">${field('E-mail', 'email', mail, 'type="email" required autocomplete="email"')}<button class="main">Poslať odkaz</button></form><button class="flat" data-a="screen" data-k="login">Späť na prihlásenie</button>`),
   sent: () => authCard('Pozri si e-mail', `<p>Na <b>${esc(mail)}</b> sme poslali odkaz. Otvor ho a potom sa prihlás. Ak nič neprišlo, pozri aj spam.</p><button class="main" data-a="screen" data-k="login">Prihlásiť sa</button><button class="flat" data-a="resend">Poslať potvrdenie znova</button>`),
   newpass: () => authCard('Nové heslo', `<form data-f="newpass">${field('Nové heslo, aspoň 8 znakov', 'password', '', 'type="password" required minlength="8" maxlength="72" autocomplete="new-password"')}${field('Heslo ešte raz', 'again', '', 'type="password" required minlength="8" maxlength="72" autocomplete="new-password"')}<button class="main">Uložiť heslo</button></form>`),
-  out: () => authCard('Účet nie je v partii', '<p>Tento účet už nemá prístup. Ozvi sa tomu, kto partiu vedie.</p><button data-a="signout">Odhlásiť sa</button>'),
+  out: () => authCard('Účet nie je v partii', `<p>Účet máš, len nemáš prístup do partie. Vlož novú pozvánku a vrátiš sa.</p><form data-f="join">${field('Odkaz s pozvánkou', 'invite', '', 'required autocomplete="off"')}<button class="main">Vrátiť sa do partie</button></form><button class="flat" data-a="signout">Odhlásiť sa</button>`),
   setup() {
     if (step === 1) return authCard('Základné údaje', `<p class="hint">Krok 1 z 2</p><form data-f="ob1">${basicsForm(ob)}<button class="main">Ďalej</button></form>`);
     return authCard('Tvoje ciele', `<p class="hint">Krok 2 z 2</p><p>Podľa nich sa ti bude počítať skóre. Neskôr ich zmeníš v Nastaveniach.</p><form data-f="ob2">${goalsForm(ob)}${oldState() ? '<label class="check"><input type="checkbox" name="old" value="1"><span>Preniesť aj zápisy a fotky, ktoré som mal v tomto zariadení pred vytvorením účtu</span></label>' : ''}<button class="main">Hotovo</button></form><p class="hint">Partia uvidí tvoje meno, kroky, dĺžku spánku, jedlo, tréningy, mesačný cieľ a tipy. Fotky postavy, váhu, miery, hodnotenie spánku a týždenný update vidíš v appke len ty.</p><button class="flat" data-a="step1">Späť</button>`);
@@ -347,6 +348,7 @@ function run() {
       const r = await sync(state, u.id); if (user !== u || S !== state) return;
       save(S, u.id); $('#net').hidden = true;
       if (r.bad) { console.error(r.bad); toast('Niektorý zápis sa neuložil. Skontroluj, či nie je príliš dlhý.'); }
+      if (!S.member && getInvite() && await joinCrew()) { again = true; return; }
       const next = !S.member ? 'out' : ['newpass'].includes(screen) ? screen : S.me ? 'app' : 'setup';
       if (next !== screen) { screen = next; draw(); if (screen === 'app') remind(); } else if (r.changed || stale) refresh();
       if (S.member) syncPhotos(S, u.id).then(async hit => { if (hit && user === u) { pics = await photos.all(); refresh(); } }).catch(console.warn);
@@ -366,6 +368,8 @@ async function onAuth(event, session) {
 }
 const getInvite = () => localStorage.getItem('trening-os-invite') || '';
 const readInvite = t => { const m = String(t).match(/#join=([a-z0-9]{20,64})/) || String(t).trim().match(/^([a-z0-9]{20,64})$/); if (m) localStorage.setItem('trening-os-invite', m[1]); return !!m; };
+// Účet bez partie skúsi uloženú pozvánku raz; neplatnú zahodíme.
+async function joinCrew() { const { data, error } = await sb.rpc('join_crew', { c: getInvite() }); if (error) throw error; localStorage.removeItem('trening-os-invite'); return !!data; }
 const backTo = () => location.origin + location.pathname;
 // Chyby prihlásenia po slovensky.
 function authError(e) {
@@ -395,14 +399,15 @@ const F = {
     mail = f.email.trim(); if (f.password !== f.again) return toast('Heslá sa nezhodujú.');
     if (f.invite && !readInvite(f.invite)) return toast('Toto nie je odkaz s pozvánkou.');
     const { data, error } = await sb.auth.signUp({ email: mail, password: f.password, options: { data: { invite: getInvite() }, emailRedirectTo: backTo() } });
-    if (error) { if (/Database error|unexpected_failure/.test(`${error.code} ${error.message}`)) { localStorage.removeItem('trening-os-invite'); draw(); } return authError(error); }
-    if (data.user?.identities && !data.user.identities.length) return authError({ message: 'already' });
+    if (error) { if (/already/.test(`${error.code} ${error.message}`)) { screen = 'login'; draw(); } if (/Database error|unexpected_failure/.test(`${error.code} ${error.message}`)) { localStorage.removeItem('trening-os-invite'); draw(); } return authError(error); }
+    if (data.user?.identities && !data.user.identities.length) { screen = 'login'; draw(); return authError({ message: 'already' }); }
     if (!data.session) { screen = 'sent'; draw(); }
   },
+  async join(f) { if (!readInvite(f.invite)) return toast('Toto nie je odkaz s pozvánkou.'); if (!await joinCrew()) return toast('Pozvánka už neplatí. Vypýtaj si novú.'); toast('Si späť v partii'); await run(); },
   async forgot(f) { mail = f.email.trim(); const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: backTo() }); if (error) return authError(error); toast('Ak účet existuje, odkaz je na ceste.'); screen = 'login'; draw(); },
   async newpass(f) { if (f.password !== f.again) return toast('Heslá sa nezhodujú.'); const { error } = await sb.auth.updateUser({ password: f.password }); if (error) return authError(error); toast('Heslo je zmenené'); screen = S.me ? 'app' : 'load'; ctx = ''; draw(); run(); },
   ob1(f) { Object.assign(ob, basicsOf(f)); step = 2; draw(); scrollTo(0, 0); },
-  async ob2(f) { S.me = { id: user.id, ...ob, ...goalsOf(f) }; if (f.old) await bringOld(); screen = 'app'; tab = 'me'; span = 'day'; commit('Hotovo, môžeš zapisovať'); scrollTo(0, 0); },
+  async ob2(f) { S.me = { id: user.id, ...ob, ...goalsOf(f) }; step = 1; ob = {}; if (f.old) await bringOld(); screen = 'app'; tab = 'me'; span = 'day'; commit('Hotovo, môžeš zapisovať'); scrollTo(0, 0); },
   basics(f) { Object.assign(S.me, basicsOf(f)); commit('Uložené', 'basics'); },
   goals(f) { Object.assign(S.me, goalsOf(f)); commit('Ciele uložené', 'goals'); },
   food(f) { Object.assign(day(), { food: f.food.trim(), kcal: Math.min(20000, Math.round(val(f.kcal))) }); commit('Jedlo uložené', 'food'); },
@@ -483,8 +488,8 @@ gocheck() {
     const id = user?.id; await sb.auth.signOut({ scope: 'local' }); if (id) forget(id); await photos.clear(); screen = 'login'; draw();
   },
   invite() { return send('Pridaj sa k nám do Tréning OS:', inviteUrl()); },
-  async reinvite() { if (!confirm('Starý odkaz prestane platiť. Kto už účet má, zostáva.')) return; const code = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''), { error } = await sb.from('invite').update({ code }).eq('id', true); if (error) throw error; S.invite = code; commit('Nová pozvánka je pripravená'); },
-  async kick(b) { if (!confirm(`Odobrať ${S.people[b.id].name}? Natrvalo sa zmažú aj jeho zápisy a naspäť sa to nedá.`)) return; const { error } = await sb.from('members').delete().eq('user_id', b.id); if (error) throw error; delete S.people[b.id]; commit('Odobraté'); },
+  async reinvite() { if (!confirm('Starý odkaz prestane platiť. Kto už účet má, zostáva.')) return; await newInvite(); commit('Nová pozvánka je pripravená'); },
+  async kick(b) { if (!confirm(`Odobrať ${S.people[b.id].name}? Natrvalo sa zmažú aj jeho zápisy. Doterajšia pozvánka prestane platiť, vrátiť sa môže len s novou.`)) return; const { error } = await sb.from('members').delete().eq('user_id', b.id); if (error) throw error; delete S.people[b.id]; await newInvite(); commit('Odobraté'); },
   backup() {
     const u = URL.createObjectURL(new Blob([JSON.stringify({ app: 'trening-os', state: { ...S, base: undefined, people: undefined, invite: undefined }, photos: pics.filter(isBody) })], { type: 'application/json' }));
     Object.assign(document.createElement('a'), { href: u, download: `trening-os-${today()}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 9000);
@@ -517,7 +522,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && us
 if (readInvite(startHash.startsWith('#join=') ? startHash : '')) history.replaceState(null, '', location.pathname);
 if (/error_code=/.test(startHash)) { history.replaceState(null, '', location.pathname); toast('Odkaz už neplatí. Vyžiadaj si nový.'); }
 if (/type=recovery/.test(startHash)) screen = 'newpass';
-addEventListener('hashchange', () => { if (!user && readInvite(location.hash)) { history.replaceState(null, '', location.pathname); screen = 'signup'; draw(); } });
+addEventListener('hashchange', () => { if ((!user || screen === 'out') && readInvite(location.hash)) { history.replaceState(null, '', location.pathname); if (user) run(); else { screen = 'signup'; draw(); } } });
 
 draw(); document.fonts?.ready.then(paint);
 sb.auth.onAuthStateChange((e, session) => { setTimeout(guard(() => onAuth(e, session)), 0); });
