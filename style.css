@@ -75,3 +75,4 @@ nav sup{display:inline-block;min-width:18px;padding:0 5px;margin-left:5px;border
 #news{width:min(94vw,480px);max-height:84dvh}#news[open]{display:flex;flex-direction:column}#news .list{overflow:auto;margin-bottom:12px}#news h3{margin:6px 0}#news p{margin:0}
 #upd{position:fixed;z-index:6;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:max-content;max-width:94vw;background:var(--ink);color:#0a0c10;border-radius:99px;padding:6px 6px 6px 18px}#upd button{min-height:40px;background:#0a0c10;color:var(--ink);border:0}
 .feed .emo{margin-bottom:14px}.feed .emo:last-child{margin-bottom:0}
+.tips{margin:12px 0;padding-left:20px;display:grid;gap:6px;color:#d3d8df}.line select[data-c=focus]{max-width:62%}

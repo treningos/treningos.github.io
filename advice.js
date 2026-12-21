@@ -1,5 +1,30 @@
 // Vyhodnotenie týždňa podľa štúdií a odporúčaní pre zdravých dospelých. Nenahrádza lekára ani trénera. Zdroje sú v README.md.
-import { weekDays, strengthChange } from './score.js';
+import { weekDays, strengthChange, addDays, parse } from './score.js';
+// Zameranie mení, čo sa vo vyhodnotení kontroluje a ktoré rady idú prvé. Skóre nemení.
+export const FOCUS = {
+  lose: ['Schudnúť', ['Tempo okolo 0,5 až 1 % telesnej váhy týždenne. Rýchlejšie chudnutie berie viac svalov.', 'Posilňuj aspoň 2 dni v týždni a drž váhy na cvikoch, chráni to svaly.', 'Bielkoviny aspoň 1,6 g na kg denne.']],
+  cut: ['Vyrysovať sa', ['Pomalšie než pri chudnutí: okolo 0,5 % telesnej váhy týždenne.', 'Najdôležitejšie je udržať silu. Keď klesá, spomaľ.', 'Bielkoviny 1,6 až 2,4 g na kg denne.']],
+  gain: ['Nabrať svaly', ['Priberaj pomaly, okolo 0,25 až 0,5 % telesnej váhy týždenne. Pokročilí ešte menej.', 'Skús na cvikoch postupne pridávať opakovanie alebo váhu.', 'Bielkoviny 1,6 až 2,2 g na kg denne.']],
+  fit: ['Zlepšiť kondíciu', ['Cieľ je 150 až 300 minút stredne ťažkého pohybu týždenne. Ťažký sa ráta dvojnásobne.', 'Pridávaj postupne, nie všetko v jednom týždni.', 'Posilňovanie aspoň 2 dni v týždni nechaj aj popri behu alebo športe.']],
+  health: ['Byť zdravý a v pohybe', ['Drž základy: aspoň 7 hodín spánku, okolo 7 000 krokov a posilňovanie 2 dni v týždni.', 'Pravidelnosť je dôležitejšia než jeden výborný týždeň.']]
+};
+// Tempo zmeny váhy v % týždenne z meraní za posledné 4 týždne; treba aspoň 14 dní rozdiel.
+export function weightPace(measures, week) {
+  const p = Object.keys(measures || {}).filter(w => w <= week && w >= addDays(week, -28) && measures[w].weight > 0).sort().map(w => [Math.round((parse(w) - parse(week)) / 864e5) / 7, measures[w].weight]);
+  if (p.length < 2 || p.at(-1)[0] - p[0][0] < 2) return null;
+  const mx = p.reduce((a, x) => a + x[0], 0) / p.length, my = p.reduce((a, x) => a + x[1], 0) / p.length;
+  return p.reduce((a, x) => a + (x[0] - mx) * (x[1] - my), 0) / p.reduce((a, x) => a + (x[0] - mx) ** 2, 0) / my * 100;
+}
+function weightAdvice(focus, pace, level) {
+  if (pace === null) return ['none', 'Zapíš váhu na karte Postava aspoň dvakrát s odstupom 2 týždňov.'];
+  const now = `${pace > 0 ? '+' : ''}${n(pace, 2)} % týždenne. `;
+  if (focus === 'gain') {
+    const lo = level === 3 ? 0.1 : 0.2;
+    return pace > 0.6 ? ['down', now + 'Priberáš rýchlo, časť bude zrejme tuk. Uber trochu z jedla.'] : pace >= lo ? ['good', now + 'Rozumné tempo na naberanie.'] : ['up', now + 'Na naberanie je to málo. Pridaj trochu jedla každý deň.'];
+  }
+  const max = focus === 'cut' ? -0.75 : -1.1;
+  return pace < max ? ['down', now + 'Ide to prirýchlo. Pridaj trochu jedla, nech neprichádzaš o svaly.'] : pace <= -0.2 ? ['good', now + 'Rozumné tempo, drž ho.'] : ['up', now + 'Váha zatiaľ neklesá. Skús malú zmenu v jedle alebo viac krokov, netreba hladovať.'];
+}
 export const FACTS = [
   ['sleep', 'Spi aspoň 7 hodín', 'Dospelým sa odporúča pravidelne 7 a viac hodín. Popri dĺžke záleží aj na kvalite a pravidelnosti.'],
   ['sleep', 'Po zlej noci čakaj slabší výkon', 'Po krátkom spánku bol výkon na druhý deň v priemere horší. Výsledky štúdií sa však dosť líšili.'],
@@ -15,7 +40,7 @@ const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
 const n = (x, d = 1) => x.toLocaleString('sk-SK', { maximumFractionDigits: d });
 
 // Stav: good = drž, up = zlepši, down = uber, none = málo dát.
-export function evaluate(state, week) {
+export function evaluate(state, week, focus = state.focus) {
   const D = weekDays(week).map(d => state.days[d] || {}), out = [], add = (t, s, text) => out.push({ t, s, text });
   const sl = D.map(d => d.sleep).filter(Boolean), ra = D.map(d => d.rate).filter(Boolean), st = D.map(d => d.steps).filter(Boolean);
   const gym = D.filter(d => d.sessions?.length).length, days = D.filter(d => d.sessions?.length || d.activities?.length).length, ch = strengthChange(state.days, week);
@@ -37,7 +62,8 @@ export function evaluate(state, week) {
   if (gym >= 2) add('Posilňovanie', 'good', `Počet dní: ${gym}. Minimum 2 dni si splnil.`);
   else add('Posilňovanie', 'up', `Počet dní: ${gym}. Odporúčajú sa aspoň 2 v týždni.`);
 
-  if (min >= 150) add('Kondícia', 'good', `Ekvivalent ${n(min, 0)} min stredne ťažkého pohybu. Odporúčané minimum máš.`);
+  if (focus === 'fit' && min >= 150 && min < 300) add('Kondícia', 'good', `Ekvivalent ${n(min, 0)} min stredne ťažkého pohybu. Minimum máš, pre lepšiu kondíciu môžeš postupne ísť až k 300.`);
+  else if (min >= 150) add('Kondícia', 'good', `Ekvivalent ${n(min, 0)} min stredne ťažkého pohybu. Odporúčané minimum máš.`);
   else add('Kondícia', 'up', `Ekvivalent ${n(min, 0)} zo 150 min stredne ťažkého pohybu. Ťažká aktivita sa ráta dvojnásobne, rýchlu chôdzu si zapíš ako aktivitu.`);
 
   // Kedy ubrať je náš opatrný odhad: aspoň dva signály únavy naraz.
@@ -45,5 +71,15 @@ export function evaluate(state, week) {
   if (!days) add('Regenerácia', 'none', 'Bez tréningu nie je čo hodnotiť.');
   else if (sig.length >= 2) add('Regenerácia', 'down', `Viac signálov naraz: ${sig.join(', ')}. Na pár dní uber série alebo váhu a dospi sa.`);
   else add('Regenerácia', 'good', sig.length ? `Jeden signál: ${sig[0]}. Zatiaľ stačí sledovať.` : 'Nevidno signály únavy, netreba uberať.');
-  return out;
+
+  if (['lose', 'cut', 'gain'].includes(focus)) {
+    const w = weightAdvice(focus, weightPace(state.measures, week), state.me?.level); add('Váha', ...w);
+    const p = ch === null ? '' : `${ch > 0 ? '+' : ''}${n(ch * 100)} % oproti posledným 4 týždňom. `;
+    if (ch === null) add('Sila', 'none', 'Zapíš rovnaké cviky aspoň v dvoch týždňoch.');
+    else if (focus === 'gain') add('Sila', ch > 0 ? 'good' : 'up', p + (ch > 0 ? 'Sila rastie, pokračuj.' : 'Skús na jednom cviku pridať opakovanie alebo trochu váhy.'));
+    else add('Sila', ch > -0.02 ? 'good' : 'up', p + (ch > -0.02 ? 'Silu držíš, to je pri chudnutí cieľ.' : 'Sila klesá. Drž váhy na cvikoch a nechudni rýchlejšie.'));
+  }
+  const first = { lose: ['Váha', 'Sila', 'Kroky'], cut: ['Sila', 'Váha', 'Posilňovanie'], gain: ['Sila', 'Váha', 'Posilňovanie'], fit: ['Kondícia', 'Kroky', 'Regenerácia'] }[focus] || [];
+  const rank = x => (first.indexOf(x.t) + 1) || 9;
+  return out.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
 }

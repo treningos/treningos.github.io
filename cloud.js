@@ -37,12 +37,12 @@ function toRows(S, uid) {
   for (const w in S.reviews) priv(`review:${w}`, S.reviews[w]);
   for (const m in S.goals) { priv(`goal:${m}`, S.goals[m]); const g = goalProgress(S, m); add('goals', { month: m, label: str(g.label, 90), pct: Math.round(g.pct * 1000) / 1000 }); }
   for (const k in S.routines) priv(`rout:${k}`, S.routines[k]);
-  if (S.color || S.seen || S.news) priv('ui', { ...(S.news ? { news: S.news } : {}), ...(S.color ? { color: S.color } : {}), ...(S.seen ? { seen: S.seen } : {}) });
+  if (S.color || S.seen || S.news || S.focus) priv('ui', { ...(S.focus ? { focus: S.focus } : {}), ...(S.news ? { news: S.news } : {}), ...(S.color ? { color: S.color } : {}), ...(S.seen ? { seen: S.seen } : {}) });
   for (const t of S.tips) add('tips', { id: t.i, user_id: uid, kind: t.k, title: t.ex, note: t.note, url: t.url, photo: !!t.photo });
   return out;
 }
 function fromRows(S, rows) {
-  const days = {}, measures = {}, reviews = {}, goals = {}, tips = [], routines = {}, at = d => days[d] ||= {}; let me = null, color, seen = 0, news = 0;
+  const days = {}, measures = {}, reviews = {}, goals = {}, tips = [], routines = {}, at = d => days[d] ||= {}; let me = null, color, focus, seen = 0, news = 0;
   for (const { t, r } of rows) {
     if (t === 'profiles') me = meIn(r);
     else if (t === 'days') Object.assign(at(r.day), dayIn(r));
@@ -50,10 +50,10 @@ function fromRows(S, rows) {
     else if (t === 'private_data') {
       const [k, a] = r.key.split(':');
       if (k === 'rate') for (const d in r.data) at(d).rate = r.data[d];
-      if (k === 'meas') measures[a] = r.data; if (k === 'review') reviews[a] = r.data; if (k === 'goal') goals[a] = r.data; if (k === 'rout') routines[a] = { ...r.data, name: str(r.data.name, 30) || 'Tréning', ex: arr(r.data.ex).map(x => str(x, 50)).filter(Boolean) }; if (k === 'ui') { color = r.data.color; seen = n(r.data.seen, 4e12); news = n(r.data.news, 1e6); }
+      if (k === 'meas') measures[a] = r.data; if (k === 'review') reviews[a] = r.data; if (k === 'goal') goals[a] = r.data; if (k === 'rout') routines[a] = { ...r.data, name: str(r.data.name, 30) || 'Tréning', ex: arr(r.data.ex).map(x => str(x, 50)).filter(Boolean) }; if (k === 'ui') { color = r.data.color; focus = str(r.data.focus, 10) || undefined; seen = n(r.data.seen, 4e12); news = n(r.data.news, 1e6); }
     }
   }
-  Object.assign(S, { me, days, measures, reviews, goals, tips, color, routines, seen, news });
+  Object.assign(S, { me, days, measures, reviews, goals, tips, color, routines, seen, news, focus });
 }
 async function all(q) {
   const out = [];

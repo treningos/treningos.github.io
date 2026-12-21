@@ -1,12 +1,12 @@
 import { WEIGHTS, iso, parse, addDays, monday, weekDays, strength, summarize, total, exercises, safeUrl, monthOf, addMonths, monthDays, monthStats, goalProgress } from './score.js';
 import { uid, fresh, load, save, forget, oldState, photos, shrink } from './store.js';
 import { sb, startHash, sync, isDirty, putPhoto, delPhoto, syncPhotos } from './cloud.js';
-import { evaluate, FACTS } from './advice.js';
+import { evaluate, FACTS, FOCUS } from './advice.js';
 import { events, GIF_URL } from './feed.js';
 import { PALETTE, hexOf, theme } from './theme.js';
 
 // Číslo najnovšej položky v news.json, ktorú tento kód už obsahuje.
-const BUILD = 3;
+const BUILD = 4;
 const today = () => iso(new Date());
 let S = fresh(), P = S, user = null, screen = 'load', step = 1, ob = {}, mail = '', tab = 'me', date = today(), week = monday(date), mode = 'fair', metric = 'score', lifts = 'week', span = 'day', bar = 'steps', month = monthOf(date), bspan = 'week', rank = 'goal', gtype = '', gym = '', dsec = 'sum', wsec = 'sum', back = false, tsec = 'ex', pics = [], cmp = '', prefill = '', series = [], ctx = '';
 const $ = s => document.querySelector(s), view = $('#view');
@@ -159,7 +159,7 @@ function daySection() {
   if (dsec === 'food') return own ? `<section class="card c12"><h2>Jedlo</h2><form data-f="food"><label>Jedlo za deň (nepovinné)<textarea name="food" rows="5" maxlength="300">${esc(d.food)}</textarea></label>${field('Kalórie (nepovinné)', 'kcal', d.kcal || '', int)}<button class="main">Uložiť jedlo</button></form></section>`
     : `<section class="card c12"><h2>Jedlo</h2>${d.food || d.kcal ? `<p class="pre">${esc(d.food)}</p>${d.kcal ? `<p><b>${num(d.kcal)} kcal</b></p>` : ''}` : '<p class="hint">Nič nezapísané.</p>'}</section>`;
   if (dsec === 'body' && own) return `<section class="card c6" id="log"><h2>Kroky</h2><form data-f="steps">${field('Počet krokov', 'steps', d.steps || '', int)}<button class="main">Uložiť kroky</button></form></section><section class="card c6"><h2>Spánok</h2>${pickRow('Dĺžka spánku', 'sleep', hours(d.sleep), d.sleep)}${pickRow('Kvalita spánku', 'rate', TEN, d.rate)}</section>`;
-  return `${dayTiles()}${weekBars()}${marks()}`;
+  return `${own && !FOCUS[S.focus] ? `<section class="card c12"><h2>Moje zameranie</h2>${pickRow('Čo chcem dosiahnuť', 'focus', FOCI, S.focus)}<p class="hint">Podľa neho sa prispôsobí Vyhodnotenie týždňa. Vidíš ho len ty, zmeníš ho v Nastaveniach.</p></section>` : ''}${dayTiles()}${weekBars()}${marks()}`;
 }
 const nameOf = id => id === S.me.id ? S.me.name : S.people[id]?.name;
 // Hodnotenie dňa od ostatných, do skóre sa neráta.
@@ -182,7 +182,8 @@ function checkin() {
 }
 const HOW = `<p><b>Tréningy, 35 b.</b> Tréningové dni voči tvojmu plánu. Ráta sa silový tréning alebo aktivita aspoň 20 minút.</p><p><b>Kroky, 25 b.</b> Denný priemer voči tvojmu cieľu.</p><p><b>Sila, 25 b.</b> Zmena v tvojich cvikoch oproti tvojmu najlepšiemu výkonu za 4 predošlé týždne. Udržanie dáva 15 b. Na plný počet stačí začiatočníkovi +2 %, mierne pokročilému +1 % a pokročilému +0,5 %. Tieto hranice sú náš dohodnutý odhad.</p><p><b>Spánok, 15 b.</b> Dni, keď si splnil svoj cieľ spánku.</p><p>Nad 100 % cieľa sa body nepridávajú. Ak sa sila nemá s čím porovnať, vynechá sa a zvyšok sa prepočíta na 100. Váha, miery ani vzhľad sa nehodnotia.</p>`;
 const basicsForm = m => field('Meno alebo prezývka', 'name', m.name, 'required maxlength="30" autocomplete="nickname"') + `<label>Skúsenosti s posilňovaním<select name="level">${['Začiatočník (do 1 roka)', 'Mierne pokročilý (1 až 3 roky)', 'Pokročilý (viac ako 3 roky)'].map((l, i) => `<option value="${i + 1}" ${m.level === i + 1 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
-const goalsForm = m => `<label>Spánok za noc<select name="sleepGoal">${[...new Set([5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, m.sleepGoal || 7.5])].sort((a, b) => a - b).map(h => `<option value="${h}" ${h === (m.sleepGoal || 7.5) ? 'selected' : ''}>${num(h, 1)} h</option>`).join('')}</select></label>` + field('Kroky za deň', 'stepsGoal', m.stepsGoal || 10000, 'type="number" min="5000" max="50000" step="500" required') + field('Tréningy za týždeň', 'trainGoal', m.trainGoal || 3, 'type="number" min="2" max="7" required');
+const FOCI = Object.entries(FOCUS).map(([k, v]) => [k, v[0]]);
+const goalsForm = m => `<label>Zameranie<select name="focus">${S.focus ? '' : '<option value="">Vybrať</option>'}${FOCI.map(([k, t]) => `<option value="${k}" ${S.focus === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` + `<label>Spánok za noc<select name="sleepGoal">${[...new Set([5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, m.sleepGoal || 7.5])].sort((a, b) => a - b).map(h => `<option value="${h}" ${h === (m.sleepGoal || 7.5) ? 'selected' : ''}>${num(h, 1)} h</option>`).join('')}</select></label>` + field('Kroky za deň', 'stepsGoal', m.stepsGoal || 10000, 'type="number" min="5000" max="50000" step="500" required') + field('Tréningy za týždeň', 'trainGoal', m.trainGoal || 3, 'type="number" min="2" max="7" required');
 const logged = (w, p = S) => weekDays(w).some(d => p.days[d]);
 const crew = () => Object.keys(S.people).length ? `<div class="crew">${[['me', S.me.name], ...Object.entries(S.people).map(([id, p]) => [id, p.name])].map(([k, n]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${avatar(n)}${k === 'me' ? 'Ja' : esc(n)}</button>`).join('')}</div>` : '';
 const GOALS = { train: 'Počet tréningových dní', steps: 'Kroky spolu za mesiac', lift: 'Váha na cviku', weight: 'Telesná váha', own: 'Vlastný cieľ' };
@@ -228,7 +229,8 @@ const inviteUrl = () => `${location.origin}${location.pathname}#join=${S.invite}
 const exchange = () => S.owner ? `<section class="card"><h2>Pozvať ľudí</h2><p>Kto dostane odkaz, vytvorí si účet a hneď sa tu objaví.</p><button class="main" data-a="invite">Poslať pozvánku</button></section>` : '';
 function adviceCard() {
   const L = { good: 'Drž', up: 'Zlepši', down: 'Uber', none: 'Málo dát' };
-  return `<section class="card c12"><h2>Vyhodnotenie týždňa<small>${week >= monday(today()) ? 'Týždeň ešte beží, hodnotenie sa bude meniť.' : 'Celý týždeň.'}</small></h2><div class="advice">${evaluate(S, week).map(a => `<div class="tile ${a.s}"><em>${L[a.s]}</em><b>${a.t}</b><p>${esc(a.text)}</p></div>`).join('')}</div><p class="hint">Platí pre zdravých dospelých. Hranice pre kvalitu spánku a pre „Uber“ sú náš odhad. Pri bolesti alebo dlhej únave choď za lekárom.</p></section>`;
+  const f = FOCUS[S.focus];
+  return `<section class="card c12"><h2>Moje zameranie</h2>${pickRow('Čo chcem dosiahnuť', 'focus', FOCI, S.focus)}${f ? `<ul class="tips">${f[1].map(t => `<li>${t}</li>`).join('')}</ul>` : ''}<p class="hint">Vidíš ho len ty a skóre nemení. ${['lose', 'cut'].includes(S.focus) ? 'Pri podváhe, do 18 rokov, v tehotenstve alebo pri ťažkostiach s jedlom chudnutie najprv preber s lekárom. ' : ''}${f && S.focus !== 'fit' && S.focus !== 'health' ? 'Pri chorobe obličiek sa na bielkoviny opýtaj lekára.' : ''}</p></section><section class="card c12"><h2>Vyhodnotenie týždňa<small>${week >= monday(today()) ? 'Týždeň ešte beží, hodnotenie sa bude meniť.' : 'Celý týždeň.'}</small></h2><div class="advice">${evaluate(S, week).map(a => `<div class="tile ${a.s}"><em>${L[a.s]}</em><b>${a.t}</b><p>${esc(a.text)}</p></div>`).join('')}</div><p class="hint">Platí pre zdravých dospelých. Hranice pre kvalitu spánku, pre „Uber“ a presné pásma pri váhe sú náš odhad. Pri bolesti alebo dlhej únave choď za lekárom.</p></section>`;
 }
 const hasPhoto = w => pics.some(p => isBody(p) && monday(p.date) === w);
 
@@ -301,7 +303,7 @@ ${exchange()}</div></div>`;
   }
 };
 const tabs = (act, items, cur, dot) => `<div class="tabs" role="group" aria-label="Karty">${Object.entries(items).map(([k, n]) => `<button data-a="${act}" data-k="${k}" aria-pressed="${k === cur}">${n}${k === dot ? '<i></i>' : ''}</button>`).join('')}</div>`;
-// Nástenka: udalosti sa skladajú zo zápisov, odpovedá sa GIFmi a na GIFy smajlíkmi.
+// Nástenka: udalosti sa skladajú zo zápisov, reaguje sa smajlíkom, odpovedá GIFom.
 const EMO = ['❤️', '😂', '🔥', '💪', '👏', '😮'];
 const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)), d = iso(new Date(t)); return m < 1 ? 'teraz' : m < 60 ? `pred ${m} min` : d === today() ? `dnes ${new Date(t).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' })}` : d === addDays(today(), -1) ? 'včera' : short(d); };
 const feed = () => events(S, today());
@@ -420,6 +422,7 @@ async function bringOld() {
   S.tips = [...o.tips.map(t => ({ ...t, i: /^[a-z0-9]{6,40}$/.test(t.i) ? t.i : uid(), photo: false })), ...S.tips];
   for (const p of await photos.old().catch(() => [])) if (isBody(p)) await putPhoto('telo', `${user.id}/${monday(p.date)}.jpg`, p.data).catch(console.warn);
 }
+const setFocus = k => { if (FOCUS[k]) S.focus = k; };
 const goalsOf = f => ({ trainGoal: +f.trainGoal, stepsGoal: +f.stepsGoal, sleepGoal: +f.sleepGoal }), basicsOf = f => ({ name: f.name.trim() || 'Bez mena', level: +f.level });
 
 // Nový cvik dostane toľko sérií, koľko mal minule, inak tri.
@@ -455,10 +458,10 @@ const F = {
   async forgot(f) { mail = f.email.trim(); const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: backTo() }); if (error) return authError(error); toast('Ak účet existuje, odkaz je na ceste.'); screen = 'login'; draw(); },
   async newpass(f) { if (f.password !== f.again) return toast('Heslá sa nezhodujú.'); const { error } = await sb.auth.updateUser({ password: f.password }); if (error) return authError(error); toast('Heslo je zmenené'); screen = S.me ? 'app' : 'load'; ctx = ''; draw(); run(); },
   ob1(f) { Object.assign(ob, basicsOf(f)); step = 2; draw(); scrollTo(0, 0); },
-  async ob2(f) { S.me = { id: user.id, ...ob, ...goalsOf(f) }; S.news = BUILD; step = 1; ob = {}; if (f.old) await bringOld(); screen = 'app'; tab = 'me'; span = 'day'; commit('Hotovo, môžeš zapisovať'); scrollTo(0, 0); },
+  async ob2(f) { S.me = { id: user.id, ...ob, ...goalsOf(f) }; setFocus(f.focus); S.news = BUILD; step = 1; ob = {}; if (f.old) await bringOld(); screen = 'app'; tab = 'me'; span = 'day'; commit('Hotovo, môžeš zapisovať'); scrollTo(0, 0); },
   basics(f) { Object.assign(S.me, basicsOf(f)); commit('Uložené', 'basics'); },
   async giphy(f) { const k = f.key.trim(); if (!/^[A-Za-z0-9]{0,64}$/.test(k)) return toast('Kľúč má mať len písmená a číslice.'); const { error } = await sb.from('config').update({ giphy_key: k }).eq('id', true); if (error) throw error; S.giphy = k; gifMemo = {}; commit(k ? 'GIFy sú zapnuté' : 'GIFy sú vypnuté', 'giphy'); },
-  goals(f) { Object.assign(S.me, goalsOf(f)); commit('Ciele uložené', 'goals'); },
+  goals(f) { Object.assign(S.me, goalsOf(f)); setFocus(f.focus); commit('Ciele uložené', 'goals'); },
   food(f) { Object.assign(day(), { food: f.food.trim(), kcal: Math.min(20000, Math.round(val(f.kcal))) }); commit('Jedlo uložené', 'food'); },
   steps(f) { day().steps = Math.min(200000, Math.round(val(f.steps))); commit('Kroky uložené', 'steps'); },
   addex(f) { const ex = f.ex.trim(); if (!ex) return; if (S.draft.ex.some(e => same(e.ex, ex))) return toast('Tento cvik tam už je.'); addEx(ex); commit('', 'addex'); $('[data-f=addex] input')?.scrollIntoView({ block: 'center' }); },
@@ -571,6 +574,7 @@ gocheck() {
   }
 };
 const C = {
+  focus(e) { setFocus(e.value); commit('Zameranie uložené'); },
   cmp(e) { cmp = e.value; draw(); },
   sleep(e) { day().sleep = +e.value; commit('Dĺžka spánku uložená'); },
   rate(e) { day().rate = +e.value; commit('Kvalita spánku uložená'); },

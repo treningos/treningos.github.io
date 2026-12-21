@@ -19,7 +19,7 @@ Každý si vytvorí a pomenuje vlastné tréningy: s cvikmi a sériami, alebo le
 
 ## Nástenka
 
-Udalosti (`feed.js`) sa skladajú zo zápisov: tréningy so zlepšením, osobné rekordy, aktivity, splnené mesačné ciele a víťaz týždňa. Odpovedá sa iba GIFmi z GIPHY, na GIFy smajlíkmi. Kľúč GIPHY vloží správca v Nastaveniach, uložený je v databáze, nie tu. Pri zobrazení GIFu sa zariadenie spojí priamo s GIPHY.
+Udalosti (`feed.js`) sa skladajú zo zápisov: tréningy so zlepšením, osobné rekordy, aktivity, splnené mesačné ciele a víťaz týždňa. Na udalosť sa reaguje smajlíkom a odpovedá GIFom z GIPHY. Kľúč GIPHY vloží správca v Nastaveniach, uložený je v databáze, nie tu. Pri zobrazení GIFu sa zariadenie spojí priamo s GIPHY.
 
 ## Férové skóre
 
@@ -34,6 +34,8 @@ Nad cieľ sa body nepridávajú. Váhy a hranice sú dohoda, nie vedecká norma;
 
 ## Vyhodnotenie
 
+Každý si vyberie zameranie (`FOCUS`): schudnúť, vyrysovať sa, nabrať svaly, kondícia alebo zdravie. Mení poradie a obsah vyhodnotenia, skóre nie. Je súkromné.
+
 `advice.js` porovnáva týždeň s odporúčaniami pre zdravých dospelých. Hranice pocitu zo spánku a rada ubrať sú vlastný odhad. Zdroje:
 
 - [Ding a kol., Lancet Public Health 2025](https://pubmed.ncbi.nlm.nih.gov/40713949/)
@@ -44,6 +46,10 @@ Nad cieľ sa body nepridávajú. Váhy a hranice sú dohoda, nie vedecká norma;
 - [Ralston a kol., Sports Medicine 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5684266/)
 - [Coleman a kol., PeerJ 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10809978/)
 - [Morton a kol., Br J Sports Med 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC5867436/)
+- [Ruiz-Castellano a kol., Nutrients 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8471721) (chudnutie)
+- [Hector a Phillips, IJSNEM 2018](https://pubmed.ncbi.nlm.nih.gov/29182451/) (bielkoviny pri chudnutí)
+- [Iraki a kol., Sports 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6680710) (naberanie)
+- [Prehľad pre súťažiacich v kulturistike](https://pmc.ncbi.nlm.nih.gov/articles/PMC7052702) (rysovanie)
 - [WHO, Healthy diet](https://www.who.int/news-room/fact-sheets/detail/healthy-diet)
 
 ## Mesačný cieľ

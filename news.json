@@ -1,5 +1,13 @@
 [
   {
+    "id": 4,
+    "date": "2026-12-21",
+    "items": [
+      { "t": "Moje zameranie", "how": "Vyber si, čo chceš: schudnúť, vyrysovať sa, nabrať svaly, zlepšiť kondíciu alebo byť zdravý. Nastavíš to na karte Prehľad alebo v Nastaveniach. Vyhodnotenie týždňa (Môj profil, ťukni na dátum, Týždeň) ti potom radí podľa toho. Vidíš to len ty a skóre sa nemení." },
+      { "t": "Váha pri zameraní", "how": "Ak chceš schudnúť alebo nabrať, zapisuj si raz za týždeň váhu na karte Postava. Po dvoch týždňoch appka ukáže, či ide tempo rozumne." }
+    ]
+  },
+  {
     "id": 3,
     "date": "2026-12-21",
     "items": [

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { monday, addDays, summarize, total, progressScore, goalProgress, monthStats, monthDays, addMonths, safeUrl } from './score.js'; import { evaluate, FACTS } from './advice.js';
+import { monday, addDays, summarize, total, progressScore, goalProgress, monthStats, monthDays, addMonths, safeUrl } from './score.js'; import { evaluate, FACTS, FOCUS, weightPace } from './advice.js';
 const W = '2026-12-14', me = (o = {}) => ({ id: 'abcdef12', name: 'Žofia', level: 1, trainGoal: 3, stepsGoal: 8000, sleepGoal: 7, ...o });
 const build = (kg, steps) => { const days = {}; for (let i = 0; i < 7; i++) days[addDays(W, i)] = { steps, sleep: 8, sessions: i < 3 ? [{ sets: [{ ex: 'Drep', kg: kg * 1.02, reps: 5 }] }] : [] }; days[addDays(W, -7)] = { sessions: [{ sets: [{ ex: 'drep ', kg, reps: 5 }] }] }; return days; };
 test('týždeň začína pondelkom aj cez zmenu času a roka', () => { assert.equal(monday('2026-12-20'), W); assert.equal(monday('2027-01-01'), '2026-12-28'); assert.equal(addDays('2026-10-24', 2), '2026-10-26'); });
@@ -40,3 +40,10 @@ test('nástenka: zlepšenie, rekord, víťaz a cieľ', () => {
 });
 import { readFileSync } from 'node:fs';
 test('novinky sedia s verziou', () => { const l = JSON.parse(readFileSync('news.json')), b = +readFileSync('app.js', 'utf8').match(/const BUILD = (\d+)/)[1]; assert.equal(Math.max(...l.map(x => x.id)), b); assert.deepEqual(l.map(x => x.id), l.map(x => x.id).sort((p, q) => q - p)); for (const x of l) assert.ok(x.date && x.items.every(i => i.t && i.how)); });
+test('zameranie mení vyhodnotenie', () => {
+  const ms = (a, step) => Object.fromEntries([-21, -14, -7, 0].map((d, i) => [addDays(W, d), { weight: a * (1 + step * i) }])), get = (focus, step, level = 1) => evaluate({ days: {}, focus, me: { level }, measures: ms(80, step) }, W).find(x => x.t === 'Váha')?.s;
+  assert.ok(Math.abs(weightPace(ms(80, -0.01), W) + 1) < 0.05); assert.equal(weightPace({ [W]: { weight: 80 } }, W), null); assert.equal(weightPace({ [W]: { weight: 80 }, [addDays(W, -7)]: { weight: 81 } }, W), null);
+  assert.equal(get('lose', -0.007), 'good'); assert.equal(get('lose', -0.02), 'down'); assert.equal(get('lose', 0), 'up'); assert.equal(get('cut', -0.01), 'down'); assert.equal(get('cut', -0.005), 'good');
+  assert.equal(get('gain', 0.004), 'good'); assert.equal(get('gain', 0.012), 'down'); assert.equal(get('gain', 0), 'up'); assert.equal(get('fit', 0), undefined); assert.equal(get(undefined, 0), undefined);
+  assert.equal(evaluate({ days: {}, focus: 'fit' }, W)[0].t, 'Kondícia'); for (const k in FOCUS) assert.ok(evaluate({ days: {}, focus: k, measures: {} }, W).length >= 6);
+});
