@@ -6,7 +6,7 @@ import { events, GIF_URL } from './feed.js';
 import { PALETTE, hexOf, theme } from './theme.js';
 
 // Číslo najnovšej položky v news.json, ktorú tento kód už obsahuje.
-const BUILD = 2;
+const BUILD = 3;
 const today = () => iso(new Date());
 let S = fresh(), P = S, user = null, screen = 'load', step = 1, ob = {}, mail = '', tab = 'me', date = today(), week = monday(date), mode = 'fair', metric = 'score', lifts = 'week', span = 'day', bar = 'steps', month = monthOf(date), bspan = 'week', rank = 'goal', gtype = '', gym = '', dsec = 'sum', wsec = 'sum', back = false, tsec = 'ex', pics = [], cmp = '', prefill = '', series = [], ctx = '';
 const $ = s => document.querySelector(s), view = $('#view');
@@ -261,8 +261,8 @@ const V = {
   },
   feed() {
     const list = feed();
-    return head('Nástenka', 'Čo sa v partii podarilo. Odpovedá sa iba GIFmi.', false) + `<div class="feed">${S.giphy ? '' : `<section class="card"><h2>GIFy ešte nie sú zapnuté</h2><p>${S.owner ? 'Vlož kľúč GIPHY v Nastaveniach.' : 'Zapne ich ten, kto partiu vedie.'}</p>${S.owner ? '<button data-tab="settings">Otvoriť Nastavenia</button>' : ''}</section>`}
-      ${list.length ? list.map(e => { const gs = S.gifs.filter(g => g.event === e.id && nameOf(g.user_id)); return `<article class="card ${e.kind}">${`<button class="ev" data-a="goev" data-id="${esc(e.id)}">${e.kind === 'win' ? '<i class="ava" aria-hidden="true">1.</i>' : avatar(nameOf(e.who))}<span><b>${esc(e.text)}</b><small>${[e.sub && esc(e.sub), ago(e.at)].filter(Boolean).join(' · ')}</small></span>${e.up ? `<em class="up">+${num(e.up, 1)} %</em>` : ''}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`}${gs.length ? `<div class="gifs">${gs.map(gifCard).join('')}</div>` : ''}${S.giphy ? `<button data-a="gif" data-id="${esc(e.id)}">Odpovedať GIFom</button>` : ''}</article>`; }).join('') : '<section class="card"><p>Zatiaľ sa nič nedeje. Prvý odcvičený tréning sa tu objaví sám.</p></section>'}${S.giphy ? '<p class="hint">Powered by GIPHY</p>' : ''}</div>`;
+    return head('Nástenka', 'Čo sa v partii podarilo. Reaguje sa smajlíkom, odpovedá sa GIFom.', false) + `<div class="feed">${S.giphy ? '' : `<section class="card"><h2>GIFy ešte nie sú zapnuté</h2><p>${S.owner ? 'Vlož kľúč GIPHY v Nastaveniach.' : 'Zapne ich ten, kto partiu vedie.'}</p>${S.owner ? '<button data-tab="settings">Otvoriť Nastavenia</button>' : ''}</section>`}
+      ${list.length ? list.map(e => { const gs = S.gifs.filter(g => g.event === e.id && nameOf(g.user_id)); return `<article class="card ${e.kind}">${`<button class="ev" data-a="goev" data-id="${esc(e.id)}">${e.kind === 'win' ? '<i class="ava" aria-hidden="true">1.</i>' : avatar(nameOf(e.who))}<span><b>${esc(e.text)}</b><small>${[e.sub && esc(e.sub), ago(e.at)].filter(Boolean).join(' · ')}</small></span>${e.up ? `<em class="up">+${num(e.up, 1)} %</em>` : ''}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`}${emoRow(e.id)}${gs.length ? `<div class="gifs">${gs.map(gifCard).join('')}</div>` : ''}${S.giphy ? `<button data-a="gif" data-id="${esc(e.id)}">Odpovedať GIFom</button>` : ''}</article>`; }).join('') : '<section class="card"><p>Zatiaľ sa nič nedeje. Prvý odcvičený tréning sa tu objaví sám.</p></section>'}${S.giphy ? '<p class="hint">Powered by GIPHY</p>' : ''}</div>`;
   },
   board() {
     const mon = bspan === 'month'; if (mon && month > thisMonth()) month = thisMonth();
@@ -322,9 +322,11 @@ async function findGifs(q) {
   box.innerHTML = gifFound.map((g, i) => `<button data-a="sendgif" data-i="${i}" aria-label="Poslať: ${esc(g.t)}"><img src="${esc(g.u)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join('');
 }
 function gifCard(g) {
-  const list = S.reacts.filter(x => x.gif_id === g.id), mine = e => list.some(x => x.emoji === e && x.user_id === S.me.id), used = EMO.filter(e => list.some(x => x.emoji === e)), who = e => list.filter(x => x.emoji === e).map(x => nameOf(x.user_id)).filter(Boolean).join(', ');
-  return `<figure class="gif"><img src="${esc(g.gif)}" alt="GIF od ${esc(nameOf(g.user_id))}" loading="lazy" referrerpolicy="no-referrer"><figcaption>${esc(nameOf(g.user_id))}, ${ago(Date.parse(g.created_at))}</figcaption>${g.user_id === S.me.id || S.owner ? `<button class="x" data-a="delgif" data-id="${esc(g.id)}" aria-label="Zmazať GIF">×</button>` : ''}
-    <div class="emo">${used.map(e => `<button data-a="react" data-id="${esc(g.id)}" data-k="${e}" aria-pressed="${mine(e)}" title="${esc(who(e))}">${e} ${list.filter(x => x.emoji === e).length}</button>`).join('')}<details class="menu"><summary aria-label="Pridať reakciu">☺+</summary><div>${EMO.map(e => `<button data-a="react" data-id="${esc(g.id)}" data-k="${e}" aria-pressed="${mine(e)}">${e}</button>`).join('')}</div></details></div></figure>`;
+  return `<figure class="gif"><img src="${esc(g.gif)}" alt="GIF od ${esc(nameOf(g.user_id))}" loading="lazy" referrerpolicy="no-referrer"><figcaption>${esc(nameOf(g.user_id))}, ${ago(Date.parse(g.created_at))}</figcaption>${g.user_id === S.me.id || S.owner ? `<button class="x" data-a="delgif" data-id="${esc(g.id)}" aria-label="Zmazať GIF">×</button>` : ''}</figure>`;
+}
+function emoRow(id) {
+  const list = S.reacts.filter(x => x.event === id && nameOf(x.user_id)), mine = e => list.some(x => x.emoji === e && x.user_id === S.me.id), used = EMO.filter(e => list.some(x => x.emoji === e)), who = e => list.filter(x => x.emoji === e).map(x => nameOf(x.user_id)).join(', ');
+  return `<div class="emo">${used.map(e => `<button data-a="react" data-id="${esc(id)}" data-k="${e}" aria-pressed="${mine(e)}" title="${esc(who(e))}">${e} ${list.filter(x => x.emoji === e).length}</button>`).join('')}<details class="menu"><summary aria-label="Pridať reakciu">☺+</summary><div>${EMO.map(e => `<button data-a="react" data-id="${esc(id)}" data-k="${e}" aria-pressed="${mine(e)}">${e}</button>`).join('')}</div></details></div>`;
 }
 const authCard = (t, body) => `<div class="auth"><p class="logo">Tréning OS</p><section class="card glow"><h1>${t}</h1>${body}</section></div>`;
 function tipCards(list) {
@@ -510,8 +512,8 @@ const A = {
   },
   async delgif(b) { if (!confirm('Zmazať tento GIF?')) return; const { error } = await sb.from('gifs').delete().eq('id', b.id); if (error) throw error; S.gifs = S.gifs.filter(g => g.id !== b.id); save(S, user.id); draw(); },
   async react(b) {
-    const row = { gif_id: b.id, user_id: user.id, emoji: b.k }, is = x => x.gif_id === b.id && x.user_id === user.id && x.emoji === b.k, had = S.reacts.some(is);
-    const { error } = had ? await sb.from('reactions').delete().match(row) : await sb.from('reactions').insert(row); if (error && error.code !== '23505') throw error;
+    const row = { event: b.id, user_id: user.id, emoji: b.k }, is = x => x.event === b.id && x.user_id === user.id && x.emoji === b.k, had = S.reacts.some(is);
+    const { error } = had ? await sb.from('event_reactions').delete().match(row) : await sb.from('event_reactions').insert(row); if (error && error.code !== '23505') throw error;
     S.reacts = S.reacts.filter(x => !is(x)); if (!had) S.reacts.push(row); save(S, user.id); draw();
   },
   tsec(b) { tsec = b.k; draw(); },

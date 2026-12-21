@@ -81,7 +81,7 @@ export async function sync(S, uid) {
     all(() => sb.from('members').select('user_id,is_owner').order('user_id')), get('profiles'), get('days', q => q.eq('user_id', uid)), get('days', q => q.neq('user_id', uid).gte('day', from)),
     get('private_data'), get('goals'), all(() => sb.from('tips').select(COLS.tips).order('created_at').order('id')),
     all(() => sb.from('ratings').select('rater,target,day,score').gte('day', from).order('rater').order('target').order('day')), sb.from('invite').select('code').then(r => { if (r.error) throw r.error; return r.data; }),
-    all(() => sb.from('gifs').select('id,event,user_id,gif,created_at').gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString()).order('created_at').order('id')), all(() => sb.from('reactions').select('gif_id,user_id,emoji').order('gif_id').order('user_id').order('emoji')),
+    all(() => sb.from('gifs').select('id,event,user_id,gif,created_at').gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString()).order('created_at').order('id')), all(() => sb.from('event_reactions').select('event,user_id,emoji').gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString()).order('event').order('user_id').order('emoji')),
     sb.from('config').select('giphy_key').then(r => { if (r.error) throw r.error; return r.data; }), all(() => sb.from('goals').select('user_id,month,label,reached_at').gte('pct', 1).order('user_id').order('month'))
   ]);
   const before = canon({ ...S, base: 0 }), server = {}, own = (t, rows) => { for (const r of rows) if (r.user_id === uid) server[keyOf(t, r)] = { t, r }; };

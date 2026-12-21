@@ -1,5 +1,12 @@
 [
   {
+    "id": 3,
+    "date": "2026-12-21",
+    "items": [
+      { "t": "Smajlíky priamo na tréning", "how": "Na Nástenke ťukni pri udalosti na ☺+ a vyber smajlík. Reaguješ na to, čo človek odcvičil, nie na GIF. Druhým ťuknutím reakciu zrušíš." }
+    ]
+  },
+  {
     "id": 2,
     "date": "2026-12-21",
     "items": [
@@ -11,7 +18,7 @@
     "id": 1,
     "date": "2026-12-21",
     "items": [
-      { "t": "Nástenka", "how": "V dolnom menu. Sami sa tam objavujú tréningy, rekordy, splnené ciele a víťaz týždňa. Odpovedá sa iba GIFmi, na GIFy sa reaguje smajlíkmi." },
+      { "t": "Nástenka", "how": "V dolnom menu. Sami sa tam objavujú tréningy, rekordy, splnené ciele a víťaz týždňa. Reaguje sa smajlíkom, odpovedá sa GIFom." },
       { "t": "Vlastné tréningy", "how": "Môj profil, karta Tréning, + Nový tréning. Pomenuj si ho a pridaj cviky. Nabudúce tam už budú aj s minulými váhami. Ak dáš to isté čo minule, sériu len odškrtni." },
       { "t": "Deň v štyroch kartách", "how": "Prehľad, Tréning, Spánok a kroky, Jedlo. Týždeň a mesiac otvoríš ťuknutím na dátum." }
     ]
