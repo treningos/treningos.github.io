@@ -1,6 +1,6 @@
 const KEY = 'trening-os-v1';
 export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
-export const fresh = () => ({ me: null, days: {}, measures: {}, reviews: {}, people: {} });
+export const fresh = () => ({ me: null, days: {}, measures: {}, reviews: {}, people: {}, tips: [], draft: null });
 export const load = () => { try { return { ...fresh(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return fresh(); } };
 export const save = s => localStorage.setItem(KEY, JSON.stringify(s));
 

@@ -31,6 +31,16 @@ export function strengthChange(days, week) {
   return ch.length ? ch.reduce((a, b) => a + b, 0) / ch.length : null;
 }
 
+// Najlepšia séria každého cviku v týždni a zmena oproti 4 predošlým týždňom.
+export function exercises(days, week) {
+  const before = bests(days, Array.from({ length: 28 }, (_, i) => addDays(week, -i - 1))), out = {};
+  for (const d of weekDays(week)) for (const ses of days[d]?.sessions || []) for (const s of ses.sets) {
+    const k = norm(s.ex) + (s.kg > 0 ? '|kg' : '|r');
+    if (!out[k] || strength(s) > strength(out[k])) out[k] = { ex: s.ex, kg: s.kg, reps: s.reps, ch: before[k] ? Math.round((strength(s) / before[k] - 1) * 1e4) / 1e4 : null };
+  }
+  return Object.values(out);
+}
+
 export function progressScore(change, level) {
   if (change === null) return null;
   if (change < 0) return clamp(0.6 * (1 + change / 0.1));
@@ -57,7 +67,9 @@ export function summarize(state, week) {
       prog: progressScore(change, me.level),
       reg: sleep / 7
     },
-    raw: { train, stepsAvg, change, tonnage: Math.round(tonnage), minutes }
+    raw: { train, stepsAvg, change, tonnage: Math.round(tonnage), minutes },
+    ex: exercises(days, week).slice(0, 8),
+    tips: (state.tips || []).slice(-5)
   };
 }
 
@@ -68,6 +80,8 @@ export function total(c) {
   return max ? Math.round(pts / max * 100) : 0;
 }
 
+// Od iných ľudí berieme len bežné https odkazy.
+export const safeUrl = u => { try { const x = new URL(String(u)); return x.protocol === 'https:' && x.href.length <= 300 ? x.href : ''; } catch { return ''; } };
 const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
 export const encode = s => b64(JSON.stringify(s));
@@ -80,9 +94,12 @@ export function decode(text) {
   if (!o || !/^[a-z0-9]{6,40}$/.test(o.id) || !/^\d{4}-\d\d-\d\d$/.test(o.week) || typeof o.name !== 'string' || !o.c || !o.raw || monday(o.week) !== o.week)
     throw new Error('Toto nie je platný týždenný súhrn.');
   const n = (x, max) => clamp(x, 0, max);
+  const list = (x, max) => Array.isArray(x) ? x.slice(0, max).filter(i => i && typeof i.ex === 'string' && i.ex.trim()) : [], str = (x, l) => String(x ?? '').trim().slice(0, l);
   return {
     id: o.id, name: o.name.trim().slice(0, 30) || 'Bez mena', week: o.week,
     c: { cons: clamp(o.c.cons), steps: clamp(o.c.steps), prog: o.c.prog === null ? null : clamp(o.c.prog), reg: clamp(o.c.reg) },
-    raw: { train: n(o.raw.train, 7), stepsAvg: n(o.raw.stepsAvg, 200000), change: o.raw.change === null ? null : clamp(o.raw.change, -1, 10), tonnage: n(o.raw.tonnage, 1e7), minutes: n(o.raw.minutes, 10080) }
+    raw: { train: n(o.raw.train, 7), stepsAvg: n(o.raw.stepsAvg, 200000), change: o.raw.change === null ? null : clamp(o.raw.change, -1, 10), tonnage: n(o.raw.tonnage, 1e7), minutes: n(o.raw.minutes, 10080) },
+    ex: list(o.ex, 8).map(e => ({ ex: str(e.ex, 50), kg: n(e.kg, 1000), reps: n(e.reps, 10000), ch: e.ch === null || e.ch === undefined ? null : clamp(e.ch, -1, 10) })),
+    tips: list(o.tips, 5).map(t => ({ ex: str(t.ex, 50), note: str(t.note, 160), url: safeUrl(t.url) }))
   };
 }

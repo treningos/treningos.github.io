@@ -6,10 +6,10 @@ Tréningový denník pre partiu: tréning, kroky, spánok, týždenná fotka s m
 
 1. Každý si stránku otvorí na svojom telefóne, pridá na plochu a vyplní profil.
 2. Zapisuje si počas týždňa. Zápisy a fotky zostávajú v jeho zariadení.
-3. V nedeľu každý pošle svoj súhrn do skupiny (Ľudia, Poslať môj súhrn).
-4. Ostatní vložia odkazy do poľa Odkazy od ostatných a vidia rebríček.
+3. V nedeľu každý pošle svoj súhrn do skupiny (Leaderboard, Poslať môj súhrn).
+4. Ostatní vložia odkazy do poľa Odkazy od ostatných. Každý človek dostane vlastnú stránku v paneli, výsledky sú v Leaderboarde a odporúčané cviky v Tipoch.
 
-Súhrn obsahuje meno, náhodné ID, body a týždenné čísla (tréningy, kroky, zmena sily, zdvihnuté kg, minúty). Nie je šifrovaný. Neobsahuje váhu, miery, update ani fotky. Skóre stojí na poctivosti, údaje nikto neoveruje.
+Súhrn obsahuje meno, náhodné ID, body a týždenné čísla (tréningy, kroky, zmena sily, zdvihnuté kg, minúty), najlepšie série cvikov a posledných 5 tipov. Nie je šifrovaný. Neobsahuje váhu, miery, update ani fotky. Skóre stojí na poctivosti, údaje nikto neoveruje.
 
 **Do tohto repozitára nikdy nenahrávaj zálohu.** Je verejný a v zálohe sú fotky.
 
@@ -27,3 +27,5 @@ Nad cieľ sa body nepridávajú. Váhy a hranice sú dohoda, nie vedecká norma;
 ## Vývoj
 
 `npm start` spustí stránku na http://localhost:8080, `npm test` otestuje výpočty.
+
+Písmo Outfit je pod licenciou SIL OFL (`outfit-LICENSE.txt`).
