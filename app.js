@@ -31,7 +31,8 @@ const day = () => S.days[date] ||= {};
 function commit(msg, form) { try { save(S, user.id); if (msg) toast(msg); } catch { toast('Nepodarilo sa uložiť, v telefóne chýba miesto.'); } draw(form); push(); }
 function setWeek(w) { week = w; date = w === monday(today()) ? today() : addDays(w, 6); }
 
-const field = (l, n, v = '', a = '') => `<label>${l}<input name="${n}" value="${esc(v)}" ${a}></label>`;
+const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="cut" d="M4 20 20 4"/></svg>';
+const field = (l, n, v = '', a = '') => { const f = `<label>${l}<input name="${n}" value="${esc(v)}" ${a}></label>`; return a.includes('type="password"') ? `<div class="pw">${f}<button type="button" data-a="eye" aria-label="Zobraziť heslo" aria-pressed="false">${EYE}</button></div>` : f; };
 const dec = 'inputmode="decimal" autocomplete="off"', int = 'inputmode="numeric" autocomplete="off"';
 const seg = (act, items, cur) => `<div class="seg">${Object.entries(items).map(([k, n]) => `<button data-a="${act}" data-k="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>`;
 // Ťuknutím na dátum sa otvorí ponuka Deň, Týždeň, Mesiac.
@@ -420,6 +421,7 @@ gocheck() {
     if (m) { month = m; span = 'month'; open('me'); } else { setWeek(w); span = 'week'; open('me'); go('checkin'); }
   },
   mode(b) { mode = b.k; draw(); }, metric(b) { metric = b.k; draw(); }, lifts(b) { lifts = b.k; draw(); },
+  eye(_, b) { const i = b.parentNode.querySelector('input'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Skryť heslo' : 'Zobraziť heslo'); },
   screen(b) { screen = b.k; draw(); scrollTo(0, 0); },
   step1() { step = 1; draw(); },
   async resend() { const { error } = await sb.auth.resend({ type: 'signup', email: mail, options: { emailRedirectTo: backTo() } }); error ? authError(error) : toast('Poslané znova'); },
@@ -450,7 +452,7 @@ const guard = f => async (...a) => { try { await f(...a); } catch (e) { console.
 document.addEventListener('submit', guard(async e => { e.preventDefault(); await F[e.target.dataset.f](Object.fromEntries(new FormData(e.target))); }));
 document.addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.menu[open]').forEach(m => { m.open = false; m.querySelector('summary').focus(); }); });
-document.addEventListener('click', guard(async e => { const b = e.target.closest('button'); if (b?.dataset.tab) open(b.dataset.tab); else if (b?.dataset.a) await A[b.dataset.a](b.dataset); }));
+document.addEventListener('click', guard(async e => { const b = e.target.closest('button'); if (b?.dataset.tab) open(b.dataset.tab); else if (b?.dataset.a) await A[b.dataset.a](b.dataset, b); }));
 document.addEventListener('change', guard(async e => { const c = e.target.dataset.c; if (c && (e.target.type !== 'file' || e.target.files.length)) await C[c](e.target); }));
 document.addEventListener('input', e => { if (e.target.name === 'ex' && $('#prev')) $('#prev').innerHTML = prev(e.target.value); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) remind(); });
