@@ -110,7 +110,7 @@ function weekBars() {
 function dayTiles() {
   const d = P.days[date] || {}, sets = (d.sessions || []).flatMap(x => x.sets), min = (d.activities || []).reduce((a, x) => a + x.min, 0);
   const t = (n, v, g, sub) => `<div class="tile"><b>${v}</b><div class="bar"><i style="width:${Math.min(100, g * 100)}%"></i></div><span>${n}<small>${sub}</small></span></div>`;
-  return `<section class="card c4 glow"><h2>${dayName(date)} v skratke</h2><div class="tiles">${t('Kroky', num(d.steps || 0), (d.steps || 0) / P.me.stepsGoal, `cieľ ${num(P.me.stepsGoal)}`)}${t('Spánok', `${num(d.sleep || 0, 1)} h`, (d.sleep || 0) / P.me.sleepGoal, d.rate ? `pocit ${d.rate} z 10` : `cieľ ${num(P.me.sleepGoal, 1)} h`)}${t('Posilňovanie', num(sets.reduce((a, x) => a + x.kg * x.reps, 0)) + ' kg', sets.length ? 1 : 0, `počet sérií: ${sets.length}`)}${t('Iná aktivita', `${num(min)} min`, min / 20, 'ráta sa od 20 min')}</div></section>`;
+  return `<section class="card c4 glow"><h2>${dayName(date)} v skratke</h2><div class="tiles">${t('Kroky', num(d.steps || 0), (d.steps || 0) / P.me.stepsGoal, `cieľ ${num(P.me.stepsGoal)}`)}${t('Spánok', `${num(d.sleep || 0, 1)} h`, (d.sleep || 0) / P.me.sleepGoal, d.rate ? `kvalita ${d.rate} z 10` : `cieľ ${num(P.me.sleepGoal, 1)} h`)}${t('Posilňovanie', num(sets.reduce((a, x) => a + x.kg * x.reps, 0)) + ' kg', sets.length ? 1 : 0, `počet sérií: ${sets.length}`)}${t('Iná aktivita', `${num(min)} min`, min / 20, 'ráta sa od 20 min')}</div></section>`;
 }
 // Úzky riadok: vľavo názov, vpravo výber. Uloží sa hneď po zvolení.
 const pickRow = (label, c, opts, cur) => `<label class="line"><span>${label}</span><select data-c="${c}"><option value="0">Vybrať</option>${opts.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
@@ -199,7 +199,7 @@ const inviteUrl = () => `${location.origin}${location.pathname}#join=${S.invite}
 const exchange = () => S.owner ? `<section class="card"><h2>Pozvať ľudí</h2><p>Kto dostane odkaz, vytvorí si účet a hneď sa tu objaví.</p><button class="main" data-a="invite">Poslať pozvánku</button></section>` : '';
 function adviceCard() {
   const L = { good: 'Drž', up: 'Zlepši', down: 'Uber', none: 'Málo dát' };
-  return `<section class="card c12"><h2>Vyhodnotenie týždňa<small>${week >= monday(today()) ? 'Týždeň ešte beží, hodnotenie sa bude meniť.' : 'Celý týždeň.'}</small></h2><div class="advice">${evaluate(S, week).map(a => `<div class="tile ${a.s}"><em>${L[a.s]}</em><b>${a.t}</b><p>${esc(a.text)}</p></div>`).join('')}</div><p class="hint">Platí pre zdravých dospelých. Hranice pre pocit zo spánku a pre „Uber“ sú náš odhad. Pri bolesti alebo dlhej únave choď za lekárom.</p></section>`;
+  return `<section class="card c12"><h2>Vyhodnotenie týždňa<small>${week >= monday(today()) ? 'Týždeň ešte beží, hodnotenie sa bude meniť.' : 'Celý týždeň.'}</small></h2><div class="advice">${evaluate(S, week).map(a => `<div class="tile ${a.s}"><em>${L[a.s]}</em><b>${a.t}</b><p>${esc(a.text)}</p></div>`).join('')}</div><p class="hint">Platí pre zdravých dospelých. Hranice pre kvalitu spánku a pre „Uber“ sú náš odhad. Pri bolesti alebo dlhej únave choď za lekárom.</p></section>`;
 }
 const hasPhoto = w => pics.some(p => isBody(p) && monday(p.date) === w);
 

@@ -26,8 +26,8 @@ export function evaluate(state, week) {
   else add('Dĺžka spánku', 'up', `Priemer ${n(avg(sl))} h je pod odporúčanými 7 hodinami. Skús ísť spať o ${7 - avg(sl) > 1 ? 'hodinu' : 'pol hodiny'} skôr.`);
 
   if (ra.length < 3) add('Kvalita spánku', 'none', 'Ohodnoť aspoň 3 noci.');
-  else if (avg(ra) >= 7) add('Kvalita spánku', 'good', `Priemer ${n(avg(ra))} z 10. Cítiš sa vyspatý.`);
-  else if (sl.length >= 3 && avg(sl) >= 7) add('Kvalita spánku', 'up', `Hodín máš dosť, ale pocit je len ${n(avg(ra))} z 10. Skús pravidelný čas zaspávania, chladnejšiu tmavú izbu a menej kofeínu poobede.`);
+  else if (avg(ra) >= 7) add('Kvalita spánku', 'good', `Priemer ${n(avg(ra))} z 10. Drž to.`);
+  else if (sl.length >= 3 && avg(sl) >= 7) add('Kvalita spánku', 'up', `Hodín máš dosť, ale kvalita je len ${n(avg(ra))} z 10. Skús pravidelný čas zaspávania, chladnejšiu tmavú izbu a menej kofeínu poobede.`);
   else add('Kvalita spánku', 'up', `Priemer ${n(avg(ra))} z 10. Začni dĺžkou spánku, tá je jednoduchšia na zmenu.`);
 
   if (st.length < 3) add('Kroky', 'none', 'Zapíš aspoň 3 dni.');
