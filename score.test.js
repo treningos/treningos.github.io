@@ -47,3 +47,10 @@ test('zameranie mení vyhodnotenie', () => {
   assert.equal(get('gain', 0.004), 'good'); assert.equal(get('gain', 0.012), 'down'); assert.equal(get('gain', 0), 'up'); assert.equal(get('fit', 0), undefined); assert.equal(get(undefined, 0), undefined);
   assert.equal(evaluate({ days: {}, focus: 'fit' }, W)[0].t, 'Kondícia'); for (const k in FOCUS) assert.ok(evaluate({ days: {}, focus: k, measures: {} }, W).length >= 6);
 });
+import { strengthChange, exercises, amount, lifted } from './score.js';
+test('výdrž: čas sa porovnáva zvlášť a neráta sa do kg', () => {
+  const d = (n, sets) => ({ [addDays(W, n)]: { sessions: [{ sets }] } }), h = (reps, kg = 0) => ({ ex: 'Plank', kg, reps, t: 1 });
+  assert.ok(Math.abs(strengthChange({ ...d(-3, [h(40)]), ...d(1, [h(50)]) }, W) - 0.25) < 1e-9);
+  assert.equal(strengthChange({ ...d(-3, [{ ex: 'Plank', kg: 0, reps: 40 }]), ...d(1, [h(50)]) }, W), null);
+  assert.equal(exercises(d(1, [h(50)]), W)[0].t, 1); assert.equal(lifted(h(60, 20)), 0); assert.equal(amount(h(45)), '45 s'); assert.equal(amount(h(75)), '1:15 min');
+});

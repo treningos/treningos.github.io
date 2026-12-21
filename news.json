@@ -1,5 +1,12 @@
 [
   {
+    "id": 5,
+    "date": "2026-12-21",
+    "items": [
+      { "t": "Cviky na výdrž", "how": "V tréningu pri pridávaní cviku vyber Opakovania alebo Výdrž. Pri výdrži zapisuješ sekundy, napríklad plank alebo sed pri stene, a môžeš pridať aj kilá. V jednom tréningu môžu byť oba druhy a appka si ich zapamätá." }
+    ]
+  },
+  {
     "id": 4,
     "date": "2026-12-21",
     "items": [

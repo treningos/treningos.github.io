@@ -1,8 +1,8 @@
 // Udalosti na Nástenke sa počítajú zo zápisov, takže ich netreba ukladať zvlášť.
-import { addDays, monday, weekDays, parse, strength, summarize, total } from './score.js';
+import { addDays, monday, weekDays, parse, strength, amount, summarize, total } from './score.js';
 export const GIF_URL = /^https:\/\/(media\d*|i)\.giphy\.com\/[\w./=?&%-]+$/;
-const noon = d => parse(d).getTime() + 12 * 3600e3, best = sets => Math.max(...sets.map(strength)), key = x => x.ex.trim().toLowerCase();
-const n = (x, d = 0) => x.toLocaleString('sk-SK', { maximumFractionDigits: d }), kg = x => `${x.kg ? n(x.kg, 1) + ' kg × ' : ''}${n(x.reps)}`;
+const noon = d => parse(d).getTime() + 12 * 3600e3, best = sets => Math.max(...sets.map(strength)), key = x => x.ex.trim().toLowerCase() + (x.t ? '|t' : '');
+const n = (x, d = 0) => x.toLocaleString('sk-SK', { maximumFractionDigits: d }), kg = x => `${x.kg ? n(x.kg, 1) + ' kg × ' : ''}${amount(x)}`;
 
 export function events(S, today, days = 21) {
   const out = [], from = addDays(today, -days), crew = [S, ...Object.values(S.people)];

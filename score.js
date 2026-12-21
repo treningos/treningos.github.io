@@ -14,11 +14,15 @@ export const weekDays = w => Array.from({ length: 7 }, (_, i) => addDays(w, i));
 
 const norm = s => s.trim().toLowerCase();
 // Odhad maxima na 1 opakovanie (Epley); pri cvikoch bez váhy počet opakovaní.
-export const strength = s => s.kg > 0 ? s.kg * (1 + Math.min(s.reps, 12) / 30) : s.reps;
+// Výdrž má t: 1 a v reps sekundy; porovnáva sa čas, pri záťaži čas krát kg.
+export const kind = s => (s.t ? '|t' : '|') + (s.kg > 0 ? 'kg' : 'r');
+export const lifted = s => s.t ? 0 : s.kg * s.reps;
+export const amount = s => !s.t ? s.reps.toLocaleString('sk-SK') : s.reps < 60 ? `${s.reps} s` : `${Math.floor(s.reps / 60)}:${pad(s.reps % 60)} min`;
+export const strength = s => s.t ? s.reps * (s.kg > 0 ? s.kg : 1) : s.kg > 0 ? s.kg * (1 + Math.min(s.reps, 12) / 30) : s.reps;
 const bests = (days, dates) => {
   const out = {};
   for (const d of dates) for (const ses of days[d]?.sessions || []) for (const s of ses.sets) {
-    const k = norm(s.ex) + (s.kg > 0 ? '|kg' : '|r');
+    const k = norm(s.ex) + kind(s);
     out[k] = Math.max(out[k] || 0, strength(s));
   }
   return out;
@@ -35,8 +39,8 @@ export function strengthChange(days, week) {
 export function exercises(days, week) {
   const before = bests(days, Array.from({ length: 28 }, (_, i) => addDays(week, -i - 1))), out = {};
   for (const d of weekDays(week)) for (const ses of days[d]?.sessions || []) for (const s of ses.sets) {
-    const k = norm(s.ex) + (s.kg > 0 ? '|kg' : '|r');
-    if (!out[k] || strength(s) > strength(out[k])) out[k] = { ex: s.ex, kg: s.kg, reps: s.reps, ch: before[k] ? Math.round((strength(s) / before[k] - 1) * 1e4) / 1e4 : null };
+    const k = norm(s.ex) + kind(s);
+    if (!out[k] || strength(s) > strength(out[k])) out[k] = { ex: s.ex, kg: s.kg, reps: s.reps, ...(s.t ? { t: 1 } : {}), ch: before[k] ? Math.round((strength(s) / before[k] - 1) * 1e4) / 1e4 : null };
   }
   return Object.values(out);
 }
@@ -60,7 +64,7 @@ export function goalProgress(state, m) {
   if (g.type === 'train') { const now = D.filter(trained).length; return { label: `Tréningové dni: ${g.target}`, pct: clamp(now / g.target), now, unit: '' }; }
   if (g.type === 'steps') { const now = D.reduce((a, d) => a + (d?.steps || 0), 0); return { label: `Kroky spolu: ${n(g.target)}`, pct: clamp(now / g.target), now, unit: '' }; }
   if (g.type === 'lift') {
-    const now = Math.max(g.start, ...D.flatMap(d => d?.sessions || []).flatMap(s => s.sets).filter(s => norm(s.ex) === norm(g.ex)).map(s => s.kg));
+    const now = Math.max(g.start, ...D.flatMap(d => d?.sessions || []).flatMap(s => s.sets).filter(s => !s.t && norm(s.ex) === norm(g.ex)).map(s => s.kg));
     return { label: `${g.ex}: ${n(g.target)} kg`, pct: clamp((now - g.start) / (g.target - g.start)), now, unit: ' kg' };
   }
   if (g.type === 'weight') {
@@ -74,7 +78,7 @@ export function monthStats(state, m, now = iso(new Date())) {
   // Do priemeru idú len ukončené týždne, ktorých nedeľa patrí do mesiaca.
   const sc = monthDays(m).filter(d => parse(d).getDay() === 0 && d <= now).map(monday).filter(w => weekDays(w).some(d => state.days[d])).map(w => total(summarize(state, w).c));
   let tonnage = 0, minutes = 0;
-  for (const d of D) { for (const s of d.sessions || []) for (const x of s.sets) tonnage += x.kg * x.reps; for (const a of d.activities || []) minutes += a.min; }
+  for (const d of D) { for (const s of d.sessions || []) for (const x of s.sets) tonnage += lifted(x); for (const a of d.activities || []) minutes += a.min; }
   return { m, train: D.filter(trained).length, steps: D.reduce((a, d) => a + (d.steps || 0), 0), tonnage: Math.round(tonnage), minutes, score: sc.length ? Math.round(sc.reduce((a, b) => a + b, 0) / sc.length) : null, g: g && { label: g.label, pct: Math.round(g.pct * 100) / 100 } };
 }
 export function summarize(state, week) {
@@ -86,7 +90,7 @@ export function summarize(state, week) {
   const sleep = D.filter(d => d.sleep >= me.sleepGoal).length;
   let tonnage = 0, minutes = 0;
   for (const d of D) {
-    for (const s of d.sessions || []) for (const x of s.sets) tonnage += x.kg * x.reps;
+    for (const s of d.sessions || []) for (const x of s.sets) tonnage += lifted(x);
     for (const a of d.activities || []) minutes += a.min;
   }
   return {

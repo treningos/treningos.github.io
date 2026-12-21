@@ -15,7 +15,7 @@ Kľúč v `cloud.js` je verejný (publishable). Tajný kľúč do repozitára ni
 
 ## Tréning
 
-Každý si vytvorí a pomenuje vlastné tréningy: s cvikmi a sériami, alebo len na čas. Cviky sa po prvom tréningu uložia do šablóny. Pri ďalšom tréningu je pri každej sérii vidno minulé hodnoty; odškrtnutie prázdnej série ich prevezme. Šablóny sú súkromné, odcvičené tréningy vidí partia.
+Každý si vytvorí a pomenuje vlastné tréningy: s cvikmi a sériami, alebo len na čas. Cviky sa po prvom tréningu uložia do šablóny. Pri ďalšom tréningu je pri každej sérii vidno minulé hodnoty; odškrtnutie prázdnej série ich prevezme. Cvik je na opakovania alebo na výdrž (v sekundách, v dátach `t: 1` a čas v `reps`); výdrž sa neráta do zdvihnutých kg. Šablóny sú súkromné, odcvičené tréningy vidí partia.
 
 ## Nástenka
 

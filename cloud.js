@@ -13,7 +13,7 @@ const n = (x, max) => Math.min(max, Math.max(0, Number(x) || 0)), id = x => /^[a
 const HARD = ['ľahká', 'stredná', 'ťažká'], arr = x => Array.isArray(x) ? x : [];
 const dayIn = r => ({
   steps: n(r.steps, 2e5), sleep: n(r.sleep, 24), food: str(r.food, 300), kcal: n(r.kcal, 2e4),
-  sessions: arr(r.sessions).map(s => ({ id: id(s?.id), ...(str(s?.name, 30) ? { name: str(s.name, 30) } : {}), ...(s?.rid ? { rid: id(s.rid) } : {}), ...(s?.at ? { at: n(s.at, 4e12) } : {}), sets: arr(s?.sets).filter(x => str(x?.ex, 50)).map(x => ({ ex: str(x.ex, 50), kg: n(x.kg, 1000), reps: n(x.reps, 1e4) })) })).filter(s => s.sets.length),
+  sessions: arr(r.sessions).map(s => ({ id: id(s?.id), ...(str(s?.name, 30) ? { name: str(s.name, 30) } : {}), ...(s?.rid ? { rid: id(s.rid) } : {}), ...(s?.at ? { at: n(s.at, 4e12) } : {}), sets: arr(s?.sets).filter(x => str(x?.ex, 50)).map(x => ({ ex: str(x.ex, 50), kg: n(x.kg, 1000), reps: n(x.reps, 1e4), ...(x.t ? { t: 1 } : {}) })) })).filter(s => s.sets.length),
   activities: arr(r.activities).map(a => ({ id: id(a?.id), type: str(a?.type, 30), min: n(a?.min, 1440), hard: HARD.includes(a?.hard) ? a.hard : 'stredná', ...(a?.at ? { at: n(a.at, 4e12) } : {}) }))
 });
 const tipIn = r => ({ i: r.id, k: r.kind === 'food' ? 'food' : 'ex', ex: str(r.title, 50), note: str(r.note, 160), url: safeUrl(r.url), photo: !!r.photo });
@@ -50,7 +50,7 @@ function fromRows(S, rows) {
     else if (t === 'private_data') {
       const [k, a] = r.key.split(':');
       if (k === 'rate') for (const d in r.data) at(d).rate = r.data[d];
-      if (k === 'meas') measures[a] = r.data; if (k === 'review') reviews[a] = r.data; if (k === 'goal') goals[a] = r.data; if (k === 'rout') routines[a] = { ...r.data, name: str(r.data.name, 30) || 'Tréning', ex: arr(r.data.ex).map(x => str(x, 50)).filter(Boolean) }; if (k === 'ui') { color = r.data.color; focus = str(r.data.focus, 10) || undefined; seen = n(r.data.seen, 4e12); news = n(r.data.news, 1e6); }
+      if (k === 'meas') measures[a] = r.data; if (k === 'review') reviews[a] = r.data; if (k === 'goal') goals[a] = r.data; if (k === 'rout') routines[a] = { ...r.data, name: str(r.data.name, 30) || 'Tréning', ex: arr(r.data.ex).map(x => str(x, 50)).filter(Boolean), ...(arr(r.data.hold).length ? { hold: arr(r.data.hold).map(x => str(x, 50)) } : {}) }; if (k === 'ui') { color = r.data.color; focus = str(r.data.focus, 10) || undefined; seen = n(r.data.seen, 4e12); news = n(r.data.news, 1e6); }
     }
   }
   Object.assign(S, { me, days, measures, reviews, goals, tips, color, routines, seen, news, focus });
