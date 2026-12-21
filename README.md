@@ -1,17 +1,15 @@
 # Tréning OS
 
-Tréningový denník pre partiu: tréning, kroky, spánok, týždenná fotka s mierami a porovnanie. Statická stránka bez účtov, servera a závislostí.
+Tréningový denník pre partiu: tréning, kroky, spánok, týždenná fotka s mierami a porovnanie. 
 
 ## Ako to funguje
 
-1. Každý si stránku otvorí na svojom telefóne, pridá na plochu a vyplní profil.
-2. Zapisuje si počas týždňa. Zápisy a fotky zostávajú v jeho zariadení.
-3. V nedeľu každý pošle svoj súhrn do skupiny (Leaderboard, Poslať môj súhrn).
-4. Ostatní vložia odkazy do poľa Odkazy od ostatných. Každý človek dostane vlastnú stránku v paneli, výsledky sú v Leaderboarde a odporúčané cviky v Tipoch.
+Účty, databáza a fotky sú v Supabase (`supabase/migrations`), stránka beží na GitHub Pages. Účet si vytvorí len ten, kto má odkaz s pozvánkou. Zápis sa uloží v zariadení a hneď odošle; bez signálu počká.
 
-Súhrn obsahuje meno, náhodné ID, body a týždenné čísla (tréningy, kroky, zmena sily, zdvihnuté kg, minúty), najlepšie série cvikov a posledných 5 tipov. Nie je šifrovaný. Neobsahuje váhu, miery, update ani fotky. Skóre stojí na poctivosti, údaje nikto neoveruje.
+- **Partia vidí:** meno, ciele, kroky, dĺžku spánku, jedlo, tréningy, mesačný cieľ (pri váhe len percento), tipy a hodnotenia dní.
+- **Len ty vidíš:** fotky postavy, váhu, miery, hodnotenie spánku a týždenný update. Správca projektu v Supabase má k databáze technický prístup.
 
-**Do tohto repozitára nikdy nenahrávaj zálohu.** Je verejný a v zálohe sú fotky.
+Kľúč v `cloud.js` je verejný (publishable). Tajný kľúč do repozitára nikdy nepatrí. Prihlásenie používa `supabase.js`, čo je zbalená knižnica @supabase/supabase-js 2.120.1 (licencia MIT).
 
 ## Férové skóre
 
@@ -22,17 +20,25 @@ Súhrn obsahuje meno, náhodné ID, body a týždenné čísla (tréningy, kroky
 | Sila | 25 | vlastné maximum za predošlé 4 týždne, upravené podľa skúseností |
 | Spánok | 15 | dni so splneným vlastným cieľom |
 
-Nad cieľ sa body nepridávajú. Váhy a hranice sú dohoda, nie vedecká norma; menia sa na začiatku `score.js`. Všetci musia používať rovnakú verziu.
+Nad cieľ sa body nepridávajú. Váhy a hranice sú dohoda, nie vedecká norma; menia sa na začiatku `score.js`.
 
-## Vyhodnotenie a tipy
+## Vyhodnotenie
 
-`advice.js` porovnáva týždeň s odporúčaniami pre zdravých dospelých a pri každom bode uvádza zdroj. Hranice pocitu zo spánku a rada ubrať sú vlastný odhad. Hodnotenie spánku od 1 do 10 sa do skóre neráta a neposiela.
+`advice.js` porovnáva týždeň s odporúčaniami pre zdravých dospelých. Hranice pocitu zo spánku a rada ubrať sú vlastný odhad. Zdroje:
 
-Text posledných 5 tipov ide v týždennom súhrne. Tip s fotkou sa posiela samostatným odkazom (`#p=`), v ktorom je zmenšenina do približne 7 kB.
+- [Ding a kol., Lancet Public Health 2025](https://pubmed.ncbi.nlm.nih.gov/40713949/)
+- [Konsenzus AASM a SRS, 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4434546/)
+- [Craven a kol., Sports Medicine 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9584849/)
+- [Saw a kol., Br J Sports Med 2016](https://pmc.ncbi.nlm.nih.gov/articles/PMC4789708/)
+- [Odporúčania WHO, 2020](https://www.ncbi.nlm.nih.gov/books/NBK566048/)
+- [Ralston a kol., Sports Medicine 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5684266/)
+- [Coleman a kol., PeerJ 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10809978/)
+- [Morton a kol., Br J Sports Med 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC5867436/)
+- [WHO, Healthy diet](https://www.who.int/news-room/fact-sheets/detail/healthy-diet)
 
 ## Mesačný cieľ
 
-Každý si na mesiac stanoví jeden cieľ: tréningové dni, kroky, váhu na cviku, telesnú váhu alebo vlastný. Porovnáva sa percento splnenia vlastného cieľa. Pri telesnej váhe sa posiela len percento. Súhrn obsahuje aktuálny a predošlý mesiac, takže recap sa doplní prvým odkazom poslaným po konci mesiaca.
+Každý si na mesiac stanoví jeden cieľ: tréningové dni, kroky, váhu na cviku, telesnú váhu alebo vlastný. Porovnáva sa percento splnenia vlastného cieľa. Pri telesnej váhe ostatní vidia len percento.
 
 ## Vývoj
 
