@@ -1,5 +1,7 @@
 # Tréning OS
 
+Appka: https://treningos.github.io/
+
 Tréningový denník pre partiu: tréning, kroky, spánok, týždenná fotka s mierami a porovnanie. 
 
 ## Ako to funguje
