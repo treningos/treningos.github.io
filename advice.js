@@ -16,7 +16,7 @@ export function weightPace(measures, week) {
   return p.reduce((a, x) => a + (x[0] - mx) * (x[1] - my), 0) / p.reduce((a, x) => a + (x[0] - mx) ** 2, 0) / my * 100;
 }
 function weightAdvice(focus, pace, level) {
-  if (pace === null) return ['none', 'Zapíš váhu na karte Postava aspoň dvakrát s odstupom 2 týždňov.'];
+  if (pace === null) return ['none', 'Zapíš váhu vo Formulári týždňa aspoň dvakrát s odstupom 2 týždňov.'];
   const now = `${pace > 0 ? '+' : ''}${n(pace, 2)} % týždenne. `;
   if (focus === 'gain') {
     const lo = level === 3 ? 0.1 : 0.2;

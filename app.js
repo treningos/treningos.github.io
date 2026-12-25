@@ -1,15 +1,18 @@
-import { WEIGHTS, iso, parse, addDays, monday, weekDays, strength, summarize, total, exercises, safeUrl, monthOf, addMonths, monthDays, monthStats, goalProgress, kind, lifted, amount } from './score.js';
+import { WEIGHTS, iso, parse, addDays, monday, weekDays, strength, summarize, total, exercises, safeUrl, monthOf, addMonths, monthDays, monthStats, goalProgress, kind, lifted, amount, exKey } from './score.js';
 import { uid, fresh, load, save, forget, oldState, photos, shrink } from './store.js';
 import { sb, startHash, sync, isDirty, putPhoto, delPhoto, syncPhotos } from './cloud.js';
-import { evaluate, FACTS, FOCUS } from './advice.js';
-import { events, GIF_URL } from './feed.js';
+import { evaluate, FACTS, FOCUS, weightPace } from './advice.js';
+import { events, streak, GIF_URL } from './feed.js';
+import { EXDB, GROUPS, findEx, looksMachine } from './exdb.js';
+import { SPLITS, splitsFor, recommend, PLACES, RISKS, build, options, dose, advice } from './program.js';
+import { kcalRange } from './kcal.js';
 import { PALETTE, hexOf, theme } from './theme.js';
 
 // Číslo najnovšej položky v news.json, ktorú tento kód už obsahuje.
-const BUILD = 6;
+const BUILD = 7;
 let prefillT = false;
 const today = () => iso(new Date());
-let S = fresh(), P = S, user = null, screen = 'load', step = 1, ob = {}, mail = '', tab = 'me', date = today(), week = monday(date), mode = 'fair', metric = 'score', lifts = 'week', span = 'day', bar = 'steps', month = monthOf(date), bspan = 'week', rank = 'goal', gtype = '', gym = '', dsec = 'sum', wsec = 'sum', back = false, tsec = 'ex', pics = [], cmp = '', prefill = '', series = [], ctx = '';
+let S = fresh(), P = S, user = null, screen = 'load', step = 1, ob = {}, mail = '', tab = 'me', date = today(), week = monday(date), mode = 'fair', metric = 'score', lifts = 'week', span = 'day', bar = 'steps', month = monthOf(date), bspan = 'week', rank = 'goal', gtype = '', gym = '', dsec = 'sum', wsec = 'sum', back = false, tsec = 'ex', pics = [], cmp = '', prefill = '', series = [], ctx = '', wz = null, libFor = -1;
 const $ = s => document.querySelector(s), view = $('#view');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const num = (x, d = 0) => Number(x).toLocaleString('sk-SK', { maximumFractionDigits: d });
@@ -76,13 +79,13 @@ function tiles(s, prev, goal) {
 }
 function liftCard(list, own) {
   return `<section class="card c4"><h2>${own ? 'Moje cviky' : 'Cviky'}</h2>${seg('lifts', { week: 'Tento týždeň', best: 'Rekordy' }, lifts)}
-    ${list.length ? `<ul class="rows">${list.map(e => `<li><span>${esc(e.ex)}<small>${e.when || (e.ch === null ? 'prvé porovnanie nabudúce' : 'najlepšia séria')}</small></span><b>${setText(e)}${e.ch === null || e.ch === undefined ? '' : delta(e.ch * 100, ' %', 1)}</b></li>`).join('')}</ul>` : '<p class="hint">V tomto týždni zatiaľ nie je zapísaný žiadny cvik.</p>'}</section>`;
+    ${list.length ? `<ul class="rows">${list.map(e => `<li><span>${esc(e.ex)}<small>${e.when ? esc(e.when) : (e.ch === null ? 'prvé porovnanie nabudúce' : 'najlepšia séria')}</small></span><b>${setText(e)}${e.ch === null || e.ch === undefined ? '' : delta(e.ch * 100, ' %', 1)}</b></li>`).join('')}</ul>` : '<p class="hint">V tomto týždni zatiaľ nie je zapísaný žiadny cvik.</p>'}</section>`;
 }
 function records() {
   const out = {};
-  for (const [d, x] of Object.entries(P.days)) for (const s of (x.sessions || []).flatMap(y => y.sets)) {
-    const k = s.ex.trim().toLowerCase() + kind(s);
-    if (!out[k] || strength(s) > strength(out[k])) out[k] = { ...s, when: short(d) };
+  for (const [d, x] of Object.entries(P.days)) for (const y of x.sessions || []) for (const s of y.sets) {
+    const k = exKey(s, y.gym), g = P === S && s.m && gymName(y.gym);
+    if (!out[k] || strength(s) > strength(out[k])) out[k] = { ...s, when: short(d) + (g ? `, ${g}` : '') };
   }
   return Object.values(out).slice(0, 12);
 }
@@ -111,39 +114,63 @@ const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const held = sets => ({ t: 1, reps: sets.reduce((a, x) => a + x.reps, 0) });
 const bestOf = sets => sets.length ? Math.max(...sets.map(strength)) : 0, volume = sets => sets.reduce((a, x) => a + lifted(x), 0);
 // Kedy a s čím sa cvik robil naposledy pred daným dňom; skip je tréning, ktorý sa práve upravuje.
-function past(days, ex, before, skip, t) {
-  return Object.keys(days).filter(d => d <= before).sort().reverse().flatMap(d => { const sets = (days[d].sessions || []).filter(x => x.id !== skip && (d < before || !skip || days[d].sessions.findIndex(y => y.id === x.id) < days[d].sessions.findIndex(y => y.id === skip))).flatMap(x => x.sets).filter(x => same(x.ex, ex) && (t === undefined || !!x.t === !!t)); return sets.length ? [{ date: d, sets }] : []; });
+// place: fitko pri stroji, '' pri voľných váhach, undefined bez rozlíšenia.
+function past(days, ex, before, skip, t, place) {
+  return Object.keys(days).filter(d => d <= before).sort().reverse().flatMap(d => { const sets = (days[d].sessions || []).filter(x => x.id !== skip && (d < before || !skip || days[d].sessions.findIndex(y => y.id === x.id) < days[d].sessions.findIndex(y => y.id === skip))).flatMap(y => y.sets.filter(x => same(x.ex, ex) && (t === undefined || !!x.t === !!t) && (place === undefined || (x.m ? y.gym || '' : '') === place))); return sets.length ? [{ date: d, sets }] : []; });
 }
-const byEx = sets => { const g = []; for (const x of sets) { const f = g.find(y => same(y.ex, x.ex) && !!y.t === !!x.t); f ? f.sets.push(x) : g.push({ ex: x.ex, t: x.t, sets: [x] }); } return g; };
+const pastOf = (e, w) => past(S.days, e.ex, w.date, w.sid, !!e.t, e.m && w.gym ? w.gym : '');
+const gyms = () => S.x.gyms?.list || [], gymName = id => gyms().find(g => g.id === id)?.n || '';
+const gymPick = cur => `<label class="line gympick"><span>Fitko</span><select data-c="gym"><option value="">Neurčené</option>${gyms().map(g => `<option value="${esc(g.id)}" ${g.id === cur ? 'selected' : ''}>${esc(g.n)}</option>`).join('')}<option value="new">+ Pridať fitko</option></select></label>`;
+// Návod k cviku zo zbierky; obrázky sa načítajú až po otvorení.
+const exInfo = (e, o) => `<details class="how" data-o="${esc(o)}"><summary>Postup a obrázky</summary><div class="pics">${(e.t ? [1] : [1, 2]).map(i => `<img src="cviky/${e.id}-${i}.webp" alt="${esc(e.name)}, ${i === 1 ? 'začiatok' : 'koniec'} pohybu" width="384" height="384" loading="lazy">`).join('')}</div><p>${e.how}${e.u ? ' Rob každú stranu zvlášť.' : ''}</p><p><b>Častá chyba:</b> ${e.bad}</p><p><b>Svaly:</b> ${e.muscles}</p><p class="cred">Obrázky: <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">Exercise data by RepDB (repdb.co)</a></p></details>`;
+const byEx = sets => { const g = []; for (const x of sets) { const f = g.find(y => same(y.ex, x.ex) && !!y.t === !!x.t); f ? f.sets.push(x) : g.push({ ex: x.ex, t: x.t, m: x.m, sets: [x] }); } return g; };
 function dayList() {
   const d = P.days[date] || {}, own = P === S, del = (l, id, w) => own ? `<button class="x" data-a="del" data-l="${l}" data-id="${id}" aria-label="Zmazať ${esc(w)}">×</button>` : '';
   if (!d.sessions?.length && !d.activities?.length) return '';
-  return (d.sessions || []).map(s => `<div class="sess" id="e-${s.id}"><div class="top2"><h3>${esc(s.name || 'Silový tréning')}</h3>${own ? `<button data-a="editw" data-id="${s.id}">Upraviť</button>` : ''}${del('sessions', s.id, 'tréning')}</div><ul class="rows">${byEx(s.sets).map(g => { const h = past(P.days, g.ex, date, s.id, !!g.t)[0], b = h && bestOf(h.sets); return `<li><span>${esc(g.ex)}<small>${g.sets.map(setText).join(', ')}</small>${h ? `<small>Minule ${short(h.date)}: ${h.sets.map(setText).join(', ')}</small>` : ''}</span><b>${b ? delta((bestOf(g.sets) / b - 1) * 100, ' %', 1) : '<em>prvýkrát</em>'}</b></li>`; }).join('')}</ul></div>`).join('')
+  return (d.sessions || []).map(s => `<div class="sess" id="e-${s.id}"><div class="top2"><h3>${esc(s.name || 'Silový tréning')}${own && gymName(s.gym) ? `<small>${esc(gymName(s.gym))}</small>` : ''}</h3>${own ? `<button data-a="editw" data-id="${s.id}">Upraviť</button>` : ''}${del('sessions', s.id, 'tréning')}</div><ul class="rows">${byEx(s.sets).map(g => { const h = past(P.days, g.ex, date, s.id, !!g.t, g.m ? s.gym || '' : '')[0], b = h && bestOf(h.sets); return `<li><span>${esc(g.ex)}<small>${g.sets.map(setText).join(', ')}</small>${h ? `<small>Minule ${short(h.date)}: ${h.sets.map(setText).join(', ')}</small>` : ''}</span><b>${b ? delta((bestOf(g.sets) / b - 1) * 100, ' %', 1) : `<em>prvýkrát${g.m && s.gym ? ' v tomto fitku' : ''}</em>`}</b></li>`; }).join('')}</ul></div>`).join('')
     + (d.activities?.length ? `<ul class="rows">${d.activities.map(a => `<li id="e-${a.id}"><span>${esc(a.type)}<small>${a.min} min, ${esc(a.hard)}</small></span>${del('activities', a.id, a.type)}</li>`).join('')}</ul>` : '');
 }
 // Tréningy si každý vytvorí sám: s cvikmi a sériami, alebo len na čas (kind 'time').
+const inPlan = id => S.x.plan?.ids?.includes(id);
 const routines = () => Object.entries(S.routines).map(([id, x]) => ({ ...x, id })).filter(x => !x.hidden).sort((a, b) => (a.n || 0) - (b.n || 0));
 const lastDate = x => Object.keys(S.days).filter(d => x.kind === 'time' ? S.days[d].activities?.some(a => same(a.type, x.name)) : S.days[d].sessions?.some(y => y.rid === x.id)).sort().at(-1);
+// Ďalší tréning v poradí po tom, ktorý sa robil naposledy.
+function nextUp(mine) {
+  const ord = S.x.plan.ids.map(id => mine.find(x => x.id === id)).filter(Boolean); let last = -1, when = '';
+  ord.forEach((x, i) => { const l = lastDate(x) || ''; if (l && l >= when) { when = l; last = i; } });
+  return ord[(last + 1) % ord.length];
+}
 function gymCard() {
   const w = S.draft; if (w) return workout(w);
   const back = '<button class="flat" data-a="gym" data-k="">‹ Všetky tréningy</button>', list = routines(), cur = list.find(x => x.id === gym);
   if (gym === 'new') return `<section class="card c12" id="gym">${back}<h2>Nový tréning</h2><form data-f="routine">${field('Názov', 'name', '', 'required maxlength="30" autocomplete="off"')}<label>Druh zápisu<select name="kind"><option value="sets">Cviky, série, váhy a výdrž</option><option value="time">Čas a náročnosť</option></select></label><button class="main">Vytvoriť</button></form></section>`;
   if (cur) { const l = lastDate(cur), a = l && S.days[l].activities.find(y => same(y.type, cur.name)); return `<section class="card c12" id="gym">${back}<h2>${esc(cur.name)}${a ? `<small>Naposledy ${short(l)}: ${a.min} min, ${esc(a.hard)}</small>` : ''}</h2><form data-f="act"><div class="duo">${field('Minúty', 'min', '', int + ' required')}<label>Náročnosť<select name="hard">${HARD.map(h => `<option ${h === 'stredná' ? 'selected' : ''}>${h}</option>`).join('')}</select></label></div><button class="main">Uložiť</button></form><div class="acts tpl"><button class="flat" data-a="renrout">Premenovať tréning</button><button class="flat" data-a="delrout">Odstrániť z ponuky</button></div></section>`; }
-  return `<section class="card c12" id="gym"><h2>Tréning<small>${prefill ? `Vyber tréning, do ktorého sa pridá ${esc(prefill)}.` : `Zápis na deň: ${dayName(date).toLowerCase()}, ${short(date)}`}</small></h2>${list.length ? '' : '<p>Zatiaľ nemáš žiadny tréning. Vytvor si prvý, pomenuj ho a pridaj doň vlastné cviky. Nabudúce ho tu už nájdeš.</p>'}<div class="routs">${list.map(x => { const l = lastDate(x); return `<button data-a="startw" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><small>${x.kind === 'time' ? 'Čas a náročnosť' : x.ex.length ? `${x.ex.slice(0, 3).map(esc).join(', ')}${x.ex.length > 3 ? ` a ďalšie (${x.ex.length - 3})` : ''}` : 'Zatiaľ bez cvikov'}</small><small>${l ? `Naposledy ${short(l)}` : 'Ešte neodcvičené'}</small></button>`; }).join('')}<button class="add" data-a="gym" data-k="new"><b>+ Nový tréning</b></button></div></section>`;
+  const plan = S.x.plan, mine = list.filter(x => inPlan(x.id)), rest = list.filter(x => !inPlan(x.id));
+  const tile = x => { const l = lastDate(x); return `<button data-a="startw" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><small>${x.kind === 'time' ? 'Čas a náročnosť' : x.ex.length ? `${x.ex.slice(0, 3).map(esc).join(', ')}${x.ex.length > 3 ? ` a ďalšie (${x.ex.length - 3})` : ''}` : 'Zatiaľ bez cvikov'}</small><small>${l ? `Naposledy ${short(l)}` : 'Ešte neodcvičené'}</small></button>`; };
+  const add = '<button class="add" data-a="gym" data-k="new"><b>+ Nový tréning</b></button>', note = `<small>${prefill ? `Vyber tréning, do ktorého sa pridá ${esc(prefill)}.` : `Zápis na deň: ${dayName(date).toLowerCase()}, ${short(date)}`}</small>`;
+  let prog = '';
+  if (mine.length) {
+    const wk = weekDays(monday(date)), did = wk.flatMap(d => [...(S.days[d]?.sessions || []).filter(y => inPlan(y.rid)), ...(S.days[d]?.activities || []).filter(a => mine.some(x => x.kind === 'time' && same(x.name, a.type)))]).length, nx = nextUp(mine);
+    prog = `<section class="card glow c12" id="gym"><h2>Môj program: ${esc(SPLITS[plan.split]?.[0] || 'vlastný')}${note}</h2>${gymPick(S.x.gyms?.cur)}<p class="what">Na rade je ${esc(nx.name)}. Tento týždeň ${did} z ${mine.length}.</p><button class="main" data-a="startw" data-id="${esc(nx.id)}">Začať ${esc(nx.name)}</button><div class="routs">${mine.map(tile).join('')}</div><div class="acts tpl"><button class="flat" data-a="wiz">Zmeniť program</button></div></section>`;
+  }
+  return `${prog}<section class="card c12" ${prog ? '' : 'id="gym"'}><h2>${prog ? 'Vlastné tréningy' : `Tréning${note}`}</h2>${prog ? '' : gymPick(S.x.gyms?.cur)}${list.length ? '' : '<p>Zatiaľ nemáš žiadny tréning. Nechaj si zostaviť program podľa svojho cieľa, alebo si vytvor vlastný tréning.</p>'}<div class="routs">${prog ? '' : '<button class="add" data-a="wiz"><b>+ Zostaviť program</b><small>Krátky dotazník a hotové tréningy</small></button>'}${rest.map(tile).join('')}${add}</div></section>`;
 }
 function workout(w) {
   const n = v => v === '' || v === undefined ? '' : String(v).replace('.', ',');
   return `<section class="card c12 work" id="gym"><div class="top2"><h2>${esc(w.name)}<small>${w.sid ? 'Úprava tréningu' : 'Prebieha'}, ${short(w.date)}</small></h2><button data-a="dropw">${w.sid ? 'Zrušiť úpravu' : 'Zahodiť'}</button></div>
+    ${gymPick(w.gym)}${w.gym && w.ex.some(e => e.m) ? '<p class="hint">Stroje a kladky sa porovnávajú len v tomto fitku, voľné váhy všade.</p>' : ''}
     ${w.ex.length ? '' : '<p class="hint">Pridaj cviky, ktoré v tomto tréningu robíš. Uložia sa a nabudúce tu už budú.</p>'}
-    <div class="exs">${w.ex.map((e, i) => { const h = past(S.days, e.ex, w.date, w.sid, !!e.t), last = h[0], now = e.sets.filter(x => x.done).map(x => ({ kg: val(x.kg), reps: val(x.reps), t: e.t })), ch = now.length && last ? (bestOf(now) / bestOf(last.sets) - 1) * 100 : null;
+    <div class="exs">${w.ex.map((e, i) => { const h = pastOf(e, w), last = h[0], info = findEx(e.ex), at = e.m && w.gym, older = at && !last ? past(S.days, e.ex, w.date, w.sid, !!e.t)[0] : null, tip = !w.sid && advice(e.plan, last?.sets), now = e.sets.filter(x => x.done).map(x => ({ kg: val(x.kg), reps: val(x.reps), t: e.t })), ch = now.length && last ? (bestOf(now) / bestOf(last.sets) - 1) * 100 : null;
       return `<article><div class="top2"><h3>${esc(e.ex)}${e.t ? '<small>výdrž</small>' : ''}</h3><button class="x" data-a="delex" data-i="${i}" aria-label="Odobrať ${esc(e.ex)}">×</button></div>
+      ${e.plan ? `<p class="goalrep">${e.plan.sets} ${e.plan.sets < 5 ? 'série' : 'sérií'}, ${e.plan.lo} až ${e.plan.hi} ${e.t ? 'sekúnd' : 'opakovaní'}${info?.u ? ' na stranu' : ''}</p>` : ''}${tip ? `<p class="next">${tip}</p>` : ''}
       <div class="sets"><div class="hd"><span>Séria</span><span>Minule</span><span>kg</span><span>${e.t ? 'Sekundy' : 'Opak.'}</span><span></span></div>${e.sets.map((x, j) => { const p = last?.sets[j]; return `<div class="${x.done ? 'done' : ''}"><button data-a="delset" data-i="${i}" data-j="${j}" aria-label="Zmazať sériu ${j + 1}">${j + 1}</button><span>${p ? setText(p) : '–'}</span><input data-w="${i}.${j}.kg" value="${n(x.kg)}" placeholder="${p?.kg ? n(p.kg) : '0'}" ${dec} aria-label="${esc(e.ex)}, séria ${j + 1}, kg"><input data-w="${i}.${j}.reps" value="${n(x.reps)}" placeholder="${p ? p.reps : ''}" ${int} aria-label="${esc(e.ex)}, séria ${j + 1}, ${e.t ? 'sekundy' : 'opakovania'}"><button class="tick" data-a="tick" data-i="${i}" data-j="${j}" aria-pressed="${!!x.done}" aria-label="Séria ${j + 1} hotová"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></button></div>`; }).join('')}</div>
-      <button class="flat" data-a="addset" data-i="${i}">+ Pridať sériu</button>
-      <p class="hint">${last ? `Minule ${short(last.date)}, ${e.t ? `spolu ${amount(held(last.sets))}. Dnes ${amount(held(now))}` : `objem ${num(volume(last.sets))} kg. Dnes ${num(volume(now))} kg`}${ch === null ? '' : `, najlepšia séria ${delta(ch, ' %', 1)}`}.` : 'Prvý zápis tohto cviku. Porovnanie uvidíš nabudúce.'}</p>
+      <div class="exacts"><button class="flat" data-a="addset" data-i="${i}">+ Séria</button><button class="flat" data-a="swap" data-i="${i}">Vymeniť</button>${w.gym ? `<button class="flat" data-a="mach" data-i="${i}" aria-pressed="${!!e.m}" title="Stroj sa porovnáva len v tomto fitku">${e.m ? 'Stroj' : 'Voľné váhy'}</button>` : ''}</div>
+      <p class="hint">${last ? `Minule ${short(last.date)}, ${e.t ? `spolu ${amount(held(last.sets))}. Dnes ${amount(held(now))}` : `objem ${num(volume(last.sets))} kg. Dnes ${num(volume(now))} kg`}${ch === null ? '' : `, najlepšia séria ${delta(ch, ' %', 1)}`}.` : at ? `Prvýkrát v tomto fitku, preto sa neporovnáva.${older ? ` Inde naposledy ${short(older.date)}: ${older.sets.map(setText).join(', ')}.` : ''}` : 'Prvý zápis tohto cviku. Porovnanie uvidíš nabudúce.'}</p>${info ? exInfo(info, e.ex) : ''}
       ${h.length > 1 ? `<details><summary>História</summary><ul class="rows">${h.slice(0, 8).map(x => `<li><span>${short(x.date)}</span><b>${x.sets.map(setText).join(', ')}</b></li>`).join('')}</ul></details>` : ''}</article>`; }).join('')}</div>
     <form data-f="addex" class="addex">${field('Pridať cvik', 'ex', '', 'required maxlength="50" autocomplete="off" placeholder="Napíš názov cviku"')}<div class="pick" role="group" aria-label="Druh cviku"><label><input type="radio" name="t" value="" checked><span>Opakovania</span></label><label><input type="radio" name="t" value="1"><span>Výdrž</span></label></div><button>Pridať</button></form>
+    <button class="wide" data-a="lib">Vybrať cvik zo zbierky</button>
     <button class="main" data-a="finish">${w.sid ? 'Uložiť zmeny' : 'Dokončiť tréning'}</button>
-    ${w.rid && !w.sid ? '<div class="acts tpl"><button class="flat" data-a="renrout">Premenovať tréning</button><button class="flat" data-a="delrout">Odstrániť z ponuky</button></div>' : ''}</section>`;
+    ${w.rid && !w.sid && !inPlan(w.rid) ? '<div class="acts tpl"><button class="flat" data-a="renrout">Premenovať tréning</button><button class="flat" data-a="delrout">Odstrániť z ponuky</button></div>' : ''}</section>`;
 }
 // Stĺpce Po až Ne: v dennom pohľade vyberajú deň, v týždennom ho otvoria.
 function weekBars() {
@@ -161,14 +188,41 @@ function dayTiles() {
 const pickRow = (label, c, opts, cur) => `<label class="line"><span>${label}</span><select data-c="${c}"><option value="0">Vybrať</option>${opts.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
 const TEN = Array.from({ length: 10 }, (_, i) => [i + 1, `${i + 1} z 10`]);
 const hours = cur => [...new Set([...SLEEP, ...(cur ? [cur] : [])])].sort((a, b) => a - b).map(h => [h, h === 4 ? '4 h a menej' : h === 10 ? '10 h a viac' : `${num(h, 2)} h`]);
-const DSEC = { sum: 'Prehľad', gym: 'Tréning', body: 'Spánok a kroky', food: 'Jedlo' }, WSEC = { sum: 'Prehľad', gym: 'Tréning', body: 'Postava', eval: 'Vyhodnotenie' };
+const DSEC = { sum: 'Prehľad', gym: 'Tréning', body: 'Spánok a kroky', food: 'Jedlo' }, WSEC = { sum: 'Prehľad', gym: 'Tréning', body: 'Formulár', eval: 'Sumár' };
 function daySection() {
   const d = P.days[date] || {}, own = P === S;
   if (dsec === 'gym') { const list = dayList(); return `${own ? gymCard() : ''}${list || !own ? `<section class="card c12"><h2>${own ? 'Odcvičené v tento deň' : 'Tréning a aktivity'}</h2>${list || '<p class="hint">V tento deň bez zapísaného tréningu.</p>'}</section>` : ''}`; }
-  if (dsec === 'food') return own ? `<section class="card c12"><h2>Jedlo</h2><form data-f="food"><label>Jedlo za deň (nepovinné)<textarea name="food" rows="5" maxlength="300">${esc(d.food)}</textarea></label>${field('Kalórie (nepovinné)', 'kcal', d.kcal || '', int)}<button class="main">Uložiť jedlo</button></form></section>`
+  if (dsec === 'food') return own ? foodCards()
     : `<section class="card c12"><h2>Jedlo</h2>${d.food || d.kcal ? `<p class="pre">${esc(d.food)}</p>${d.kcal ? `<p><b>${num(d.kcal)} kcal</b></p>` : ''}` : '<p class="hint">Nič nezapísané.</p>'}</section>`;
   if (dsec === 'body' && own) return `<section class="card c6" id="log"><h2>Kroky</h2><form data-f="steps">${field('Počet krokov', 'steps', d.steps || '', int)}<button class="main">Uložiť kroky</button></form></section><section class="card c6"><h2>Spánok</h2>${pickRow('Dĺžka spánku', 'sleep', hours(d.sleep), d.sleep)}${pickRow('Kvalita spánku', 'rate', TEN, d.rate)}</section>`;
-  return `${own && !FOCUS[S.focus] ? `<section class="card c12"><h2>Moje zameranie</h2>${pickRow('Čo chcem dosiahnuť', 'focus', FOCI, S.focus)}<p class="hint">Podľa neho sa prispôsobí Vyhodnotenie týždňa. Vidíš ho len ty, zmeníš ho v Nastaveniach.</p></section>` : ''}${dayTiles()}${weekBars()}${marks()}`;
+  return `${own && !S.x.plan && !S.x.noplan ? `<section class="card glow c12"><h2>Program na mieru</h2><p>Krátky dotazník o cieli, skúsenostiach a vybavení. Podľa odpovedí dostaneš hotové tréningy s cvikmi, sériami a postupom.</p><button class="main" data-a="wiz">Zostaviť program</button><button class="flat" data-a="noplan">Nezobrazovať</button></section>` : ''}${dayTiles()}${weekBars()}${marks()}`;
+}
+// Položky dňa sú súkromný rozpis; partia vidí len súhrnný text a súčet kalórií.
+const joinFood = l => l.map(i => i.n).join(', ').slice(0, 300), sumFood = l => Math.min(20000, l.reduce((a, i) => a + i.k, 0));
+function eaten(d) {
+  const x = S.days[d] || {}, l = Array.isArray(S.x[`eat:${d}`]) ? S.x[`eat:${d}`] : null;
+  if (l && joinFood(l).trim() === (x.food || '') && sumFood(l) === (x.kcal || 0)) return l;
+  return x.food || x.kcal ? [{ n: x.food || 'Jedlo', k: x.kcal || 0 }] : [];
+}
+function setEaten(d, l) { if (l.length) S.x[`eat:${d}`] = l; else delete S.x[`eat:${d}`]; Object.assign(S.days[d] ||= {}, { food: joinFood(l).trim(), kcal: sumFood(l) }); }
+const lastWeight = () => { const w = Object.keys(S.measures).sort().filter(k => S.measures[k].weight).at(-1); return w ? S.measures[w].weight : 0; };
+function myRange() {
+  const b = S.x.body || {}; if (b.off) return { why: 'off' };
+  return kcalRange({ kg: lastWeight(), cm: b.cm, age: b.born ? new Date().getFullYear() - b.born - 1 : 0, sex: b.sex, focus: S.focus, trainGoal: S.me.trainGoal, steps: S.me.stepsGoal, pace: weightPace(S.measures, monday(today())), level: S.me.level });
+}
+const bodyForm = () => { const b = S.x.body || {}; return `<form data-f="body"><div class="duo">${field('Výška (cm)', 'cm', b.cm || '', int + ' required')}${field('Váha (kg)', 'kg', lastWeight() || '', dec + ' required')}${field('Rok narodenia', 'born', b.born || '', int + ' required')}<label>Pohlavie vo vzorci<select name="sex">${[['x', 'Neuviesť'], ['m', 'Muž'], ['f', 'Žena']].map(([k, t]) => `<option value="${k}" ${k === (b.sex || 'x') ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div><button class="main">Uložiť údaje</button><p class="hint">Údaje vidíš len ty.</p></form>`; };
+function foodCards() {
+  const l = eaten(date), sum = sumFood(l), g = myRange(), fav = Array.isArray(S.x.meals) ? S.x.meals : [], isFav = i => fav.some(f => same(f.n, i.n));
+  const warn = '<p class="hint">Odhad podľa vzorca, skutočná potreba sa môže líšiť aj o niekoľko sto kcal. Neplatí v tehotenstve a pri dojčení. Pri chorobe alebo ťažkostiach s jedlom sa riaď radou lekára.</p>';
+  const box = g.lo ? `<p class="what">${num(g.lo)} až ${num(g.hi)} kcal</p><p>Zapísané dnes: <b>${num(sum)} kcal</b></p><div class="bar big"><i style="width:${Math.min(100, sum / g.hi * 100)}%"></i><u style="left:${g.lo / g.hi * 100}%"></u></div><p class="hint">Čiara je spodok rozsahu. ${g.note} Na udržanie váhy vychádza asi ${num(g.keep)} kcal.</p>${warn}<details data-o="body"><summary>Zmeniť údaje</summary>${bodyForm()}</details><button class="flat" data-a="kcaloff">Skryť rozsah</button>`
+    : g.why === 'off' ? '<p>Rozsah kalórií je skrytý. Jedlo si môžeš zapisovať aj bez neho.</p><button class="flat" data-a="kcaloff">Zobraziť rozsah</button>'
+    : g.why === 'age' ? '<p>Do 18 rokov appka rozsah kalórií nepočíta. Telo ešte rastie a potreba sa veľmi líši. Jedlo si zapisovať môžeš, o príjme sa poraď s lekárom.</p>'
+    : g.why === 'low' ? '<p>Pri tvojej výške a váhe appka rozsah na chudnutie nepočíta. Zmeň zameranie v Nastaveniach, alebo sa o chudnutí poraď s lekárom.</p>'
+    : `<p>Rozsah sa vypočíta z výšky, váhy, veku a pohybu.</p>${bodyForm()}<button class="flat" data-a="kcaloff">Nezobrazovať rozsah</button>`;
+  return `<section class="card c8" id="food"><h2>Jedlo<small>${dayName(date)}, ${short(date)}</small></h2>${l.length ? `<ul class="rows">${l.map((i, n) => `<li><span>${esc(i.n)}</span><b>${i.k ? `${num(i.k)} kcal` : ''}</b><button class="star" data-a="fav" data-i="${n}" aria-pressed="${isFav(i)}" aria-label="${isFav(i) ? 'Odobrať z obľúbených' : 'Pridať medzi obľúbené'}">★</button><button class="x" data-a="uneat" data-i="${n}" aria-label="Odobrať ${esc(i.n)}">×</button></li>`).join('')}</ul>` : '<p class="hint">Zatiaľ nič zapísané.</p>'}
+    <form data-f="eat"><div class="duo food">${field('Jedlo', 'n', '', 'required maxlength="60" autocomplete="off"')}${field('Kalórie (nepovinné)', 'k', '', int)}</div><button class="main">Pridať jedlo</button></form>
+    ${fav.length ? `<h3 class="sub">Obľúbené, pridajú sa jedným ťuknutím</h3><div class="chips">${fav.map((f, i) => `<button data-a="eatfav" data-i="${i}">${esc(f.n)}${f.k ? `<small>${num(f.k)} kcal</small>` : ''}</button>`).join('')}</div>` : '<p class="hint">Hviezdičkou si jedlo uložíš medzi obľúbené.</p>'}<p class="hint">Partia vidí zapísané jedlá a súčet kalórií, rozsah nie.</p></section>
+    <section class="card c4"><h2>Denný rozsah kalórií</h2>${box}</section>`;
 }
 const nameOf = id => id === S.me.id ? S.me.name : S.people[id]?.name;
 // Hodnotenie dňa od ostatných, do skóre sa neráta.
@@ -188,6 +242,55 @@ function checkin() {
     ${older.length > 1 ? `<label>Porovnať s týždňom<select data-c="cmp">${older.map(w => `<option value="${w}" ${w === old ? 'selected' : ''}>${range(w)} ${w.slice(0, 4)}</option>`).join('')}</select></label>` : ''}
     <label class="btn">${cur ? 'Vymeniť fotku' : 'Pridať fotku týždňa'}<input type="file" accept="image/*" data-c="photo" hidden></label></div>
     <form data-f="meas"><div class="duo">${Object.entries(MEAS).map(([k, n]) => field(n + (m[k] && before[k] ? `, ${m[k] >= before[k] ? '+' : ''}${num(m[k] - before[k], 1)}` : ''), k, m[k] || '', dec)).join('')}</div><button class="main">Uložiť miery</button><p class="hint">Stačí raz za týždeň. Vidíš to len ty, do súhrnu to nejde.</p></form></div></section>`;
+}
+const canClose = w => w <= today() && (w === monday(today()) ? parse(today()).getDay() % 6 === 0 : w === addDays(monday(today()), -7));
+const nowStreak = () => { const w = monday(today()); return streak(S.done, S.done[w] ? w : addDays(w, -7)); };
+function formStatus() {
+  const f = S.x[`form:${week}`] || {}, skip = !!S.x.nopic, need = [...(skip ? [] : [['Fotka', hasPhoto(week)], ['Váha', !!S.measures[week]?.weight]]), ['Pocit z tréningov', !!f.feel], ['Energia', !!f.energy]], ok = need.every(x => x[1]), st = nowStreak(), done = S.done[week];
+  return `<section class="card glow c12"><h2>${done ? 'Týždeň je uzavretý' : 'Týždenný formulár'}<small>${range(week)}, týždne po sebe: ${st}</small></h2>
+    ${done ? '<p>Hotovo. Výsledok nájdeš na karte Sumár.</p><button class="main" data-a="wsec" data-k="eval">Otvoriť sumár</button>' : `<ul class="need">${need.map(([t, y]) => `<li class="${y ? 'ok' : ''}">${t}</li>`).join('')}</ul><button class="main" data-a="closeweek" ${ok && canClose(week) ? '' : 'disabled'}>Uzavrieť týždeň</button><p class="hint">${canClose(week) ? ok ? 'Všetko je vyplnené.' : 'Uzavrieť sa dá, keď sú vyplnené všetky položky.' : week === monday(today()) ? 'Uzavrieť sa dá od soboty do konca ďalšieho týždňa.' : 'Tento týždeň sa už uzavrieť nedá, vyplniť ho však môžeš.'} Partia uvidí len to, že si týždeň uzavrel.</p>`}
+    <label class="check"><input type="checkbox" data-c="nopic" ${skip ? 'checked' : ''}><span>Fotku a váhu nezapisujem. Týždeň sa dá uzavrieť aj bez nich a séria zostane.</span></label></section>`;
+}
+function formCards() {
+  const f = S.x[`form:${week}`] || {}, r = S.reviews[week] || {};
+  return `${formStatus()}${S.x.nopic ? '' : checkin().replace('card c8', 'card c12')}<section class="card c12"><h2>Ako sa cítiš</h2>${pickRow('Pocit z tréningov', 'feel', TEN, f.feel)}${pickRow('Energia cez týždeň', 'energy', TEN, f.energy)}
+    <form data-f="review">${[['pain', 'Čo bolelo'], ['good', 'Pozitíva'], ['bad', 'Negatíva'], ['focus', 'Zameranie na ďalší týždeň']].map(([k, l]) => `<label>${l} (nepovinné)<textarea name="${k}" rows="2" maxlength="500">${esc(r[k])}</textarea></label>`).join('')}<button class="main">Uložiť poznámky</button><p class="hint">Formulár vidíš len ty. Pri silnej alebo dlhej bolesti choď za lekárom.</p></form></section>`;
+}
+function summaryCard(s) {
+  const D = weekDays(week).map(d => S.days[d] || {}), mean = k => { const v = D.map(d => d[k]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }, f = S.x[`form:${week}`] || {};
+  const up = s.ex.filter(e => e.ch !== null).sort((a, b) => b.ch - a.ch), w = S.measures[week]?.weight, pw = Object.keys(S.measures).sort().filter(k => k < week && S.measures[k].weight).at(-1), pace = weightPace(S.measures, week);
+  const next = (l => l.find(a => a.s === 'down') || l.find(a => a.s === 'up'))(evaluate(S, week)), row = (n, v, d = '') => v === null ? '' : `<li><span>${n}</span><b>${v}${d}</b></li>`, sl = mean('sleep'), kc = mean('kcal'), kdays = D.filter(d => d.kcal).length;
+  return `<section class="card glow c8 score"><h2>Sumár týždňa<small>${range(week)}${week >= monday(today()) ? ', týždeň ešte beží' : ''}</small></h2><strong>${s.raw.change === null ? '–' : `${s.raw.change > 0 ? '+' : ''}${num(s.raw.change * 100, 1)} %`}</strong><span>${s.raw.change === null ? 'Sila sa zatiaľ nemá s čím porovnať.' : 'Zmena sily oproti najlepšiemu výkonu za 4 predošlé týždne.'}</span>
+    ${up.length ? `<ul class="rows">${up.slice(0, 6).map(e => `<li><span>${esc(e.ex)}<small>${setText(e)}</small></span><b>${delta(e.ch * 100, ' %', 1)}</b></li>`).join('')}</ul>` : ''}</section>
+    <section class="card c4"><h2>Čísla týždňa</h2><ul class="rows">${row('Tréningové dni', `${s.raw.train} z ${S.me.trainGoal}`)}${w ? row('Váha', `${num(w, 1)} kg`, pw ? delta(w - S.measures[pw].weight, ' kg', 1).replace('class="up"', '').replace('class="down"', '') : '') : ''}${pace === null ? '' : row('Tempo váhy za 4 týždne', `${pace > 0 ? '+' : ''}${num(pace, 2)} % týždenne`)}${row('Spánok', sl && `${num(sl, 1)} h`)}${row('Kroky denne', num(s.raw.stepsAvg))}${kdays >= 3 ? row('Kalórie', `${num(kc)} kcal`, `<em>priemer z ${kdays} dní</em>`) : ''}${f.feel ? row('Pocit z tréningov', `${f.feel} z 10`) : ''}${f.energy ? row('Energia', `${f.energy} z 10`) : ''}</ul></section>
+    ${next ? `<section class="card c12"><h2>Na čo sa sústrediť ďalší týždeň</h2><p><b>${next.t}.</b> ${esc(next.text)}</p></section>` : ''}`;
+}
+// Dotazník: jedna obrazovka, jedna voľba.
+const WZ = ['focus', 'level', 'days', 'min', 'place', 'body', 'avoid', 'split', 'done'];
+const LEVELS = ['Začiatočník (do 1 roka)', 'Mierne pokročilý (1 až 3 roky)', 'Pokročilý (viac ako 3 roky)'];
+function wizView() {
+  const a = wz.a, k = WZ[wz.step], pickOne = (items, cur) => `<div class="opts">${items.map(([v, t, sub]) => `<button data-a="wzpick" data-k="${v}" aria-pressed="${String(v) === String(cur)}"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</button>`).join('')}</div>`;
+  const B = {
+    focus: () => ['Cieľ', 'Určuje počet opakovaní, rady aj rozsah kalórií.', pickOne(FOCI, a.focus)],
+    level: () => ['Skúsenosti s posilňovaním', 'Začiatočník dostane jednoduchšie cviky a menej sérií.', pickOne(LEVELS.map((l, i) => [i + 1, l]), a.level)],
+    days: () => ['Tréningy za týždeň', 'Rovnaké číslo sa nastaví aj ako cieľ pre skóre.', pickOne([2, 3, 4, 5, 6].map(n => [n, `${n}x týždenne`]), a.days)],
+    min: () => ['Čas na jeden tréning', 'Podľa neho sa určí počet cvikov.', pickOne([[30, 'Do 30 minút', '4 cviky'], [45, 'Okolo 45 minút', '5 cvikov'], [60, 'Okolo hodiny', '6 cvikov'], [75, 'Viac ako hodina', '7 cvikov']], a.min)],
+    place: () => ['Miesto a vybavenie', 'V programe budú len cviky, ktoré tam zvládneš.', pickOne(Object.entries(PLACES), a.place)],
+    body: () => ['Výška a váha', 'Slúžia len na rozsah kalórií, vidíš ich iba ty. Krok sa dá preskočiť.', bodyForm().replace('data-f="body"', 'data-f="wzbody"').replace('Uložiť údaje', 'Ďalej').replace('<p class="hint">Údaje vidíš len ty.</p>', '') + '<button class="flat" data-a="wznext">Preskočiť</button>'],
+    avoid: () => ['Citlivé miesta', 'Vynechajú sa cviky, ktoré označené miesta viac zaťažujú. Pri bolesti alebo po zranení cvičenie najprv preber s lekárom alebo fyzioterapeutom.', `<div class="opts">${Object.entries(RISKS).map(([r, t]) => `<button data-a="wzavoid" data-k="${r}" aria-pressed="${a.avoid.includes(r)}"><b>${t}</b></button>`).join('')}</div><button class="main" data-a="wznext">${a.avoid ? 'Ďalej' : 'Nič nevynechať'}</button>`],
+    split: () => ['Rozdelenie tréningov', 'Prvá možnosť je odporúčaná podľa tvojich odpovedí.', pickOne(splitsFor(a.days).sort((x, y) => (y.id === recommend(a)) - (x.id === recommend(a))).map(x => [x.id, x.name, `${x.id === recommend(a) ? 'Odporúčané. ' : ''}${x.days.join(', ')}`]), a.split)],
+    done: () => ['Tvoj program', `${SPLITS[a.split][0]}. Cviky si neskôr môžeš vymeniť alebo pridať vlastné.`, `<button class="main" data-a="wzsave">Použiť program</button>${build(a).map(d => `<div class="planday"><h2>${esc(d.name)}</h2>${d.kind ? '<p>Beh, bicykel, plávanie, futbal alebo rýchla chôdza. Zapisuje sa čas a náročnosť.</p>' : `<ul class="rows">${d.ex.map(e => `<li><span>${esc(e.ex)}</span><b>${e.sets} × ${e.lo} až ${e.hi}${e.t ? ' s' : ''}</b></li>`).join('')}</ul>`}</div>`).join('')}<p class="hint">Program je zostavený podľa pevných pravidiel pre zdravých dospelých. Začni váhou, pri ktorej ti ostanú 2 až 3 opakovania v zálohe. Pri ostrej bolesti cvik ukonči.</p><button class="main" data-a="wzsave">Použiť program</button>`]
+  }[k]();
+  return `<div class="wiz"><div class="top2"><button class="flat" data-a="wzback">‹ ${wz.step ? 'Späť' : 'Zavrieť'}</button><small>${wz.step + 1} z ${WZ.length}</small></div><div class="bar big"><i style="width:${(wz.step + 1) / WZ.length * 100}%"></i></div><section class="card"><h1>${B[0]}</h1><p>${B[1]}</p>${B[2]}</section></div>`;
+}
+// Zbierka cvikov v okne: výmena cviku (libFor je jeho poradie) alebo pridanie nového (-1).
+function drawLib() {
+  const d = $('#lib'), q = d.querySelector('input').value.trim().toLowerCase(), a = S.x.plan || {}, e = S.draft?.ex[libFor], cur = e && findEx(e.ex), used = new Set((S.draft?.ex || []).map(x => x.ex.toLowerCase()));
+  const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''), hit = x => !used.has(x.name.toLowerCase()) && (!q || plain(`${x.name} ${x.muscles} ${GROUPS[x.p]}`.toLowerCase()).includes(plain(q)));
+  const row = x => `<button data-a="libpick" data-k="${x.id}"><img src="cviky/${x.id}-1.webp" alt="" width="56" height="56" loading="lazy"><span><b>${esc(x.name)}</b><small>${x.muscles}</small></span></button>`;
+  const first = cur && !q ? options(cur.p, { place: a.place || 'gym', avoid: a.avoid || '', level: S.me.level }).filter(hit) : [];
+  d.querySelector('h2').textContent = e ? `Výmena: ${e.ex}` : 'Zbierka cvikov';
+  d.querySelector('.found').innerHTML = (first.length ? `<h3>Podobné cviky</h3>${first.map(row).join('')}` : '') + Object.entries(GROUPS).map(([p, n]) => { const l = EXDB.filter(x => x.p === p && hit(x) && !first.includes(x)); return l.length ? `<h3>${n}</h3>${l.map(row).join('')}` : ''; }).join('') || '<p class="hint">Nič sa nenašlo. Vlastný cvik pridáš v tréningu cez Pridať cvik.</p>';
 }
 const HOW = `<p><b>Tréningy, 35 b.</b> Tréningové dni voči tvojmu plánu. Ráta sa silový tréning alebo aktivita aspoň 20 minút.</p><p><b>Kroky, 25 b.</b> Denný priemer voči tvojmu cieľu.</p><p><b>Sila, 25 b.</b> Zmena v tvojich cvikoch oproti tvojmu najlepšiemu výkonu za 4 predošlé týždne. Udržanie dáva 15 b. Na plný počet stačí začiatočníkovi +2 %, mierne pokročilému +1 % a pokročilému +0,5 %. Tieto hranice sú náš dohodnutý odhad.</p><p><b>Spánok, 15 b.</b> Dni, keď si splnil svoj cieľ spánku.</p><p>Nad 100 % cieľa sa body nepridávajú. Ak sa sila nemá s čím porovnať, vynechá sa a zvyšok sa prepočíta na 100. Váha, miery ani vzhľad sa nehodnotia.</p>`;
 const basicsForm = m => field('Meno alebo prezývka', 'name', m.name, 'required maxlength="30" autocomplete="nickname"') + `<label>Skúsenosti s posilňovaním<select name="level">${['Začiatočník (do 1 roka)', 'Mierne pokročilý (1 až 3 roky)', 'Pokročilý (viac ako 3 roky)'].map((l, i) => `<option value="${i + 1}" ${m.level === i + 1 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
@@ -253,7 +356,7 @@ const V = {
   out: () => authCard('Účet nie je v partii', `<p>Účet máš, len nemáš prístup do partie. Vlož novú pozvánku a vrátiš sa.</p><form data-f="join">${field('Odkaz s pozvánkou', 'invite', '', 'required autocomplete="off"')}<button class="main">Vrátiť sa do partie</button></form><button class="flat" data-a="signout">Odhlásiť sa</button>`),
   setup() {
     if (step === 1) return authCard('Základné údaje', `<p class="hint">Krok 1 z 2</p><form data-f="ob1">${basicsForm(ob)}<button class="main">Ďalej</button></form>`);
-    return authCard('Tvoje ciele', `<p class="hint">Krok 2 z 2</p><p>Podľa nich sa ti bude počítať skóre. Neskôr ich zmeníš v Nastaveniach.</p><form data-f="ob2">${goalsForm(ob)}${oldState() ? '<label class="check"><input type="checkbox" name="old" value="1"><span>Preniesť aj zápisy a fotky, ktoré som mal v tomto zariadení pred vytvorením účtu</span></label>' : ''}<button class="main">Hotovo</button></form><p class="hint">Partia uvidí tvoje meno, kroky, dĺžku spánku, jedlo, tréningy, mesačný cieľ a tipy. Fotky postavy, váhu, miery, hodnotenie spánku a týždenný update vidíš v appke len ty.</p><button class="flat" data-a="step1">Späť</button>`);
+    return authCard('Tvoje ciele', `<p class="hint">Krok 2 z 2</p><p>Podľa nich sa ti bude počítať skóre. Neskôr ich zmeníš v Nastaveniach.</p><form data-f="ob2">${goalsForm(ob)}${oldState() ? '<label class="check"><input type="checkbox" name="old" value="1"><span>Preniesť aj zápisy a fotky, ktoré som mal v tomto zariadení pred vytvorením účtu</span></label>' : ''}<button class="main">Hotovo</button></form><p class="hint">Partia uvidí tvoje meno, kroky, dĺžku spánku, jedlo, tréningy, mesačný cieľ, uzavreté týždne a tipy. Fotky postavy, váhu, miery, hodnotenie spánku, program a týždenný formulár vidíš v appke len ty.</p><button class="flat" data-a="step1">Späť</button>`);
   },
   me() {
     const own = P === S, day = span === 'day', mon = span === 'month';
@@ -261,15 +364,16 @@ const V = {
     const top = `<header><div><h1>${own ? 'Vitaj, ' : ''}<mark>${esc(P.me.name)}</mark></h1><p>${day ? 'Denný prehľad.' : mon ? 'Mesačný cieľ a recap.' : 'Týždenný prehľad.'}</p></div>${pick}</header>${back ? '<button class="flat" data-a="backfeed">‹ Späť na Nástenku</button>' : ''}${crew()}`;
     if (mon) return top + monthView();
     if (day) return top + tabs('dsec', own ? DSEC : { sum: DSEC.sum, gym: DSEC.gym, food: DSEC.food }, !own && dsec === 'body' ? 'sum' : dsec, S.draft && own ? 'gym' : '') + `<div class="grid">${daySection()}</div>`;
-    const s = summarize(P, week), pw = addDays(week, -7), prev = logged(pw, P) ? summarize(P, pw) : null, r = S.reviews[week] || {};
+    const s = summarize(P, week), pw = addDays(week, -7), prev = logged(pw, P) ? summarize(P, pw) : null;
     if (metric === 'weight') metric = 'score';
     series = Array.from({ length: 12 }, (_, i) => addDays(week, (i - 11) * 7)).filter(w => logged(w, P)).map(w => { const x = summarize(P, w); return [w, metric === 'score' ? total(x.c) : metric === 'steps' ? x.raw.stepsAvg : x.raw.tonnage]; });
-    const secs = own ? WSEC : { sum: WSEC.sum, gym: WSEC.gym }, sec = secs[wsec] ? wsec : 'sum', head2 = top + tabs('wsec', secs, sec, own && !hasPhoto(week) && week === monday(today()) && parse(today()).getDay() === 0 ? 'body' : '');
+    const secs = own ? WSEC : { sum: WSEC.sum, gym: WSEC.gym }, sec = secs[wsec] ? wsec : 'sum', head2 = top + tabs('wsec', secs, sec, own && !S.done[week] && canClose(week) && logged(week) ? 'body' : '');
     if (sec === 'gym') return head2 + `<div class="grid">${liftCard(lifts === 'best' ? records() : exercises(P.days, week), own).replace('card c4', 'card c8')}<section class="card c4"><h2>Spolu za týždeň</h2><ul class="rows"><li><span>Tréningové dni</span><b>${s.raw.train}</b></li><li><span>Zdvihnuté</span><b>${num(s.raw.tonnage)} kg</b></li><li><span>Iné aktivity</span><b>${num(s.raw.minutes)} min</b></li></ul></section></div>`;
-    if (sec === 'body') { const ws = Object.keys(S.measures).sort().filter(w => S.measures[w].weight && w <= week).slice(-12); metric = 'weight'; series = ws.map(w => [w, S.measures[w].weight]); return head2 + `<div class="grid">${checkin().replace('card c8', 'card c12')}<section class="card c12"><h2>Vývoj váhy</h2><div id="chart"></div></section></div>`; }
-    if (sec === 'eval') return head2 + `<div class="grid">${adviceCard()}<form class="card c12" data-f="review"><h2>Týždenný update</h2>${[['good', 'Pozitíva'], ['bad', 'Negatíva'], ['focus', 'Zameranie na ďalší týždeň']].map(([k, l]) => `<label>${l}<textarea name="${k}" rows="2" maxlength="500">${esc(r[k])}</textarea></label>`).join('')}<button class="main">Uložiť update</button><p class="hint">Update vidíš len ty.</p></form></div>`;
+    if (sec === 'body') { const ws = Object.keys(S.measures).sort().filter(w => S.measures[w].weight && w <= week).slice(-12); metric = 'weight'; series = ws.map(w => [w, S.measures[w].weight]); return head2 + `<div class="grid">${formCards()}${S.x.nopic ? '' : '<section class="card c12"><h2>Vývoj váhy</h2><div id="chart"></div></section>'}</div>`; }
+    if (sec === 'eval') return head2 + `<div class="grid">${summaryCard(s)}${adviceCard()}</div>`;
     return head2 + `<div class="grid">${scoreCard(s, prev)}${weekBars()}${tiles(s, prev, P.me.trainGoal).replace('card c4', 'card c12 wide4')}${chartCard({ score: 'Skóre', steps: 'Kroky denne', tonnage: 'Zdvihnuté kg' })}${own ? '' : tipCards(P.tips.map(t => ({ ...t, by: P.me.name, owner: P.me.id })))}</div>`;
   },
+  wiz: () => wizView(),
   feed() {
     const list = feed();
     return head('Nástenka', 'Čo sa v partii podarilo. Reaguje sa smajlíkom, odpovedá sa GIFom.', false) + `<div class="feed">${S.giphy ? '' : `<section class="card"><h2>GIFy ešte nie sú zapnuté</h2><p>${S.owner ? 'Vlož kľúč GIPHY v Nastaveniach.' : 'Zapne ich ten, kto partiu vedie.'}</p>${S.owner ? '<button data-tab="settings">Otvoriť Nastavenia</button>' : ''}</section>`}
@@ -290,10 +394,11 @@ const V = {
 ${exchange()}</div></div>`;
   },
   tips() {
-    const T = { ex: 'Tipy na cviky', food: 'Tipy na jedlo', others: 'Tréningy ostatných', science: 'Podľa štúdií' };
-    const sub = { ex: 'Cviky, ktoré si navzájom odporúčate.', food: 'Jedlá, ktoré sa vám osvedčili.', others: 'Najlepšie série z posledného týždňa, keď cvičili. Ťukni na cvik a vyskúšaj ho.', science: 'Odporúčania pre spánok, pohyb a jedlo.' };
+    const T = { ex: 'Tipy na cviky', food: 'Tipy na jedlo', lib: 'Zbierka cvikov', others: 'Tréningy ostatných', science: 'Podľa štúdií' };
+    const sub = { ex: 'Cviky, ktoré si navzájom odporúčate.', food: 'Jedlá, ktoré sa vám osvedčili.', lib: 'Postup, častá chyba a svaly pri každom cviku.', others: 'Najlepšie série z posledného týždňa, keď cvičili. Ťukni na cvik a vyskúšaj ho.', science: 'Odporúčania pre spánok, pohyb a jedlo.' };
     const top = `<header><div><h1>${T[tsec]}</h1><p>${sub[tsec]}</p></div><details class="menu dots"><summary aria-label="Vybrať druh tipov"><i></i><i></i><i></i></summary><div>${Object.entries(T).map(([k, n]) => `<button data-a="tsec" data-k="${k}" aria-pressed="${k === tsec}">${n}</button>`).join('')}</div></details></header>`;
     if (tsec === 'science') return top + `<div class="grid">${[['sleep', 'Spánok a regenerácia'], ['move', 'Pohyb a tréning'], ['food', 'Jedlo']].map(([g, n]) => `<section class="card c4"><h2>${n}</h2>${FACTS.filter(f => f[0] === g).map(f => `<div class="fact"><b>${f[1]}</b><p>${f[2]}</p></div>`).join('')}</section>`).join('')}</div><p class="hint">Pre zdravých dospelých. Je to stručný výber z väčších prehľadov výskumu a odporúčaní.</p>`;
+    if (tsec === 'lib') return top + `<div class="grid">${Object.entries(GROUPS).map(([p, n]) => `<section class="card c4 lib"><h2>${n}</h2>${EXDB.filter(e => e.p === p).map(e => exInfo(e, e.id).replace('Postup a obrázky', esc(e.name))).join('')}</section>`).join('')}</div><p class="hint">Obrázky: <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">Exercise data by RepDB (repdb.co)</a></p>`;
     if (tsec === 'others') {
       const cards = Object.entries(S.people).map(([id, p]) => { const d = Object.keys(p.days).filter(d => p.days[d].sessions.length).sort().at(-1), s = d && summarize(p, monday(d)); return s?.ex.length ? `<section class="card c4"><button class="who" data-tab="${id}">${avatar(p.name)}<span>${esc(p.name)}<small>${range(s.week)}, tréningové dni: ${s.raw.train}</small></span></button><div class="lifts">${s.ex.map(e => `<button data-a="try" data-k="${esc(e.ex)}" data-t="${e.t || ''}"><span>${esc(e.ex)}</span><strong>${e.kg ? `${num(e.kg, 1)}<small>kg × ${amount(e)}</small>` : e.t ? amount(e) : `${num(e.reps)}<small>opakovaní</small>`}</strong>${e.ch === null ? '' : delta(e.ch * 100, ' %', 1)}</button>`).join('')}</div></section>` : ''; }).join('');
       return top + `<div class="grid">${cards || '<section class="card c12"><p>Zatiaľ nikto iný nezapísal tréning.</p></section>'}</div>`;
@@ -306,6 +411,7 @@ ${exchange()}</div></div>`;
     return head('Nastavenia', esc(user.email || ''), false) + `<div class="grid"><form class="card c4" data-f="goals"><h2>Moje ciele</h2>${goalsForm(S.me)}<button class="main">Uložiť ciele</button></form>
       <form class="card c4" data-f="basics"><h2>O mne</h2>${basicsForm(S.me)}<button class="main">Uložiť</button></form>
       <section class="card c4"><h2>Farba</h2><div class="colors">${PALETTE.map(([n, h]) => `<button data-a="color" data-k="${h}" aria-pressed="${h === hexOf(S.color)}" aria-label="${n}" title="${n}" style="--c:${h}"></button>`).join('')}</div><label class="btn pickc">Vybrať vlastnú farbu<input type="color" data-c="color" value="${hexOf(S.color)}"></label><p class="hint">Farbu vidíš len ty, na všetkých svojich zariadeniach.</p></section>
+      <section class="card c4"><h2>Program a fitká</h2><p>${S.x.plan ? `Program: ${esc(SPLITS[S.x.plan.split]?.[0] || '')}` : 'Zatiaľ bez programu.'}</p><button data-a="wiz">${S.x.plan ? 'Zmeniť program' : 'Zostaviť program'}</button><ul class="rows">${gyms().map(g => `<li><span>${esc(g.n)}</span><button class="flat" data-a="rengym" data-id="${esc(g.id)}">Premenovať</button><button class="x" data-a="delgym" data-id="${esc(g.id)}" aria-label="Odstrániť ${esc(g.n)}">×</button></li>`).join('')}</ul><button data-a="addgym">+ Pridať fitko</button><p class="hint">Názvy fitiek vidíš len ty. Obrázky cvikov: <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">Exercise data by RepDB (repdb.co)</a></p></section>
       ${S.owner ? `<section class="card c4"><h2>Partia</h2><button class="main" data-a="invite">Poslať pozvánku</button><p class="hint">Ak sa odkaz dostal k niekomu cudziemu, zruš ho a pošli nový.</p><button data-a="reinvite">Zrušiť starú pozvánku</button>${Object.keys(S.people).length ? `<ul class="rows">${Object.entries(S.people).map(([id, p]) => `<li>${avatar(p.name)}<span>${esc(p.name)}</span><button class="x" data-a="kick" data-id="${id}" aria-label="Odobrať ${esc(p.name)}">×</button></li>`).join('')}</ul>` : ''}</section>` : ''}
       ${S.owner ? `<section class="card c4"><h2>GIFy na Nástenke</h2><p>Kľúč si zadarmo vytvoríš na <a href="https://developers.giphy.com/dashboard/" target="_blank" rel="noopener noreferrer">stránke GIPHY</a>. Vložíš ho raz a platí pre celú partiu.</p><form data-f="giphy">${field('Kľúč GIPHY (API Key)', 'key', S.giphy, 'maxlength="64" autocomplete="off" spellcheck="false"')}<button class="main">Uložiť kľúč</button></form></section>` : ''}
       <section class="card c4"><h2>Účet</h2><div class="acts"><button data-a="changepass">Zmeniť heslo</button><button data-a="shownews">Čo je nové</button><button data-a="backup">Stiahnuť moje dáta</button><button data-a="signout">Odhlásiť sa</button></div></section></div>`;
@@ -354,17 +460,18 @@ const orig = e => e.tagName === 'SELECT' ? ([...e.options].find(o => o.defaultSe
 const paintTheme = c => { for (const [k, v] of Object.entries(theme(c))) document.documentElement.style.setProperty(k, v); };
 let stale = false;
 function draw(saved) {
-  const ready = !!(user && S.me && screen === 'app'), now = [screen, step, tab, tsec, dsec, wsec, gym, span, date, week, month].join(), keep = now === ctx ? inputs().filter(([k, e]) => k.split('.')[0] !== saved && (e.type === 'checkbox' ? e.checked : e.value !== orig(e))).map(([k, e]) => [k, e.value]) : [];
+  const ready = !!(user && S.me && screen === 'app'), now = [screen, step, tab, tsec, dsec, wsec, gym, span, date, week, month, wz?.step].join(), openD = [...view.querySelectorAll('details[data-o][open]')].map(d => d.dataset.o), keep = now === ctx ? inputs().filter(([k, e]) => k.split('.')[0] !== saved && (e.type === 'checkbox' ? e.checked : e.value !== orig(e))).map(([k, e]) => [k, e.value]) : [];
   if (ready && tab === 'feed') { const top = Math.max(0, ...feed().map(e => e.at), ...S.gifs.map(g => Date.parse(g.created_at))); if (top > (S.seen || 0)) { S.seen = top; save(S, user.id); push(); } }
-  if (ready && !V[tab] && !S.people[tab]) tab = 'me';
+  if (ready && (!V[tab] && !S.people[tab] || tab === 'wiz' && !wz)) tab = 'me';
   P = S.people[tab] || S; if (P !== S) { if (bar === 'rate') bar = 'steps'; if (metric === 'weight') metric = 'score'; }
   paintTheme(S.color); document.body.classList.toggle('in', ready);
   $('nav').hidden = !ready; if (ready) nav();
   view.innerHTML = ready ? (S.people[tab] ? V.me() : V[tab]()) : V[screen === 'app' ? 'load' : screen]();
+  if (openD.length && now === ctx) for (const d of view.querySelectorAll('details[data-o]')) d.open = openD.includes(d.dataset.o);
   const fields = new Map(inputs()); for (const [k, v] of keep) if (fields.has(k)) { const e = fields.get(k); if (e.type === 'checkbox') e.checked = true; else e.value = v; }
   ctx = now; stale = false; paint();
 }
-function open(t) { tab = t; back = false; draw(); scrollTo(0, 0); $('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+function open(t) { tab = t; back = false; if (t !== 'wiz') wz = null; draw(); scrollTo(0, 0); $('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
 const go = id => $('#' + id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 // V nedeľu za tento týždeň, v pondelok a utorok ešte za minulý, ak sa v ňom niečo zapisovalo.
 function remind() {
@@ -375,8 +482,8 @@ function remind() {
   if (+today().slice(8) <= 7 && S.recap !== pm && (S.goals[pm] || monthDays(pm).some(d => S.days[d]))) { S.recap = pm; return ask({ m: pm }, `Recap: ${monthName(pm)}`, 'Pozri si, ako ti vyšiel mesiac. Potom si stanov nový cieľ.', 'Otvoriť recap'); }
   if (S.asked === today()) return;
   const wd = parse(today()).getDay(), w = wd === 0 ? monday(today()) : wd <= 2 ? addDays(monday(today()), -7) : null;
-  if (!w || hasPhoto(w) || (wd && !logged(w))) return;
-  S.asked = today(); ask({ w }, 'Čas na fotku týždňa', `Týždeň ${range(w)}: pridaj jednu fotku a miery, nech vidíš progres.`, 'Odfotiť sa a zmerať');
+  if (!w || S.done[w] || tab === 'wiz' || (wd && !logged(w))) return;
+  S.asked = today(); ask({ w }, 'Týždenný formulár', `Týždeň ${range(w)}: vyplň formulár, uzavri týždeň a pozri si sumár. Trvá to asi minútu.`, 'Vyplniť formulár');
 }
 // Synchronizácia: po každej zmene a potom každých 20 sekúnd, kým je appka otvorená.
 let busy = null, again = false, timer;
@@ -435,8 +542,18 @@ const setFocus = k => { if (FOCUS[k]) S.focus = k; };
 const goalsOf = f => ({ trainGoal: +f.trainGoal, stepsGoal: +f.stepsGoal, sleepGoal: +f.sleepGoal }), basicsOf = f => ({ name: f.name.trim() || 'Bez mena', level: +f.level });
 
 // Nový cvik dostane toľko sérií, koľko mal minule, inak tri.
-function addEx(ex, t) { const w = S.draft; if (t === undefined) t = !!past(S.days, ex, w.date, w.sid)[0]?.sets[0].t; const h = past(S.days, ex, w.date, w.sid, !!t)[0]; if (w.ex.length < 30) w.ex.push({ ex, ...(t ? { t: 1 } : {}), sets: Array.from({ length: h?.sets.length || 3 }, () => ({ kg: '', reps: '', done: false })) }); }
-function startWork(id) { const x = routines().find(y => y.id === id); S.draft = { date, rid: id, name: x.name, ex: [] }; for (const e of x.ex) addEx(e, !!x.hold?.some(h => same(h, e))); if (prefill && !x.ex.some(e => same(e, prefill))) addEx(prefill, prefillT || undefined); prefill = ''; prefillT = false; commit(); go('gym'); }
+function addEx(ex, t, o = {}) {
+  const w = S.draft, prev = past(S.days, ex, w.date, w.sid)[0]?.sets[0]; if (w.ex.length >= 30) return;
+  if (t === undefined) t = !!prev?.t;
+  const m = o.m ?? (prev?.m ? true : looksMachine(ex)), e = { ex, ...(t ? { t: 1 } : {}), ...(m ? { m: 1 } : {}), ...(o.plan ? { plan: o.plan } : {}) }, h = pastOf(e, w)[0];
+  e.sets = Array.from({ length: o.plan?.sets || h?.sets.length || 3 }, () => ({ kg: '', reps: '', done: false })); w.ex.push(e);
+}
+function startWork(id) {
+  const x = routines().find(y => y.id === id); S.draft = { date, rid: id, name: x.name, gym: S.x.gyms?.cur || '', ex: [] };
+  for (const e of x.ex) addEx(e, !!x.hold?.some(h => same(h, e)), { m: x.mach ? x.mach.some(h => same(h, e)) : undefined, plan: x.plan?.find(p => same(p.ex, e)) });
+  if (prefill && !x.ex.some(e => same(e, prefill))) addEx(prefill, prefillT || undefined); prefill = ''; prefillT = false; commit(); go('gym');
+}
+const newGym = () => { const n = prompt('Názov fitka')?.trim().slice(0, 40); if (!n) return ''; const id = uid(); S.x.gyms = { ...S.x.gyms, list: [...gyms(), { id, n }], cur: id }; return id; };
 
 // Čo je nové: news.json sa sťahuje čerstvé, aby sa o zmene dozvedel aj ten, kto má appku otvorenú.
 let news_ = [], newsAt = 0;
@@ -452,7 +569,12 @@ async function checkNews() {
   if (screen === 'app' && S.me && (S.news || 0) < BUILD && news_.length) return showNews(news_, S.news || 0);
 }
 let gifTimer;
-document.addEventListener('input', e => { if (e.target.id === 'gifq') { clearTimeout(gifTimer); gifTimer = setTimeout(() => findGifs(e.target.value.trim().slice(0, 50)), 700); } });
+document.addEventListener('input', e => { if (e.target.id === 'gifq') { clearTimeout(gifTimer); gifTimer = setTimeout(() => findGifs(e.target.value.trim().slice(0, 50)), 700); } if (e.target.id === 'libq') drawLib(); });
+function saveBody(f) {
+  const cm = Math.round(val(f.cm)), kg = val(f.kg), born = Math.round(val(f.born)), y = new Date().getFullYear();
+  if (cm < 130 || cm > 230) return toast('Výška má byť v centimetroch, napríklad 180.'); if (kg < 35 || kg > 300) return toast('Skontroluj váhu v kilogramoch.'); if (born < y - 100 || born > y - 10) return toast('Skontroluj rok narodenia.');
+  S.x.body = { cm, born, sex: ['m', 'f'].includes(f.sex) ? f.sex : 'x' }; if (kg !== lastWeight()) { const w = monday(today()); S.measures[w] = { ...S.measures[w], weight: kg }; } return true;
+}
 const F = {
   async login(f) { mail = f.email.trim(); const { error } = await sb.auth.signInWithPassword({ email: mail, password: f.password }); if (error) authError(error); },
   async signup(f) {
@@ -467,17 +589,19 @@ const F = {
   async forgot(f) { mail = f.email.trim(); const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: backTo() }); if (error) return authError(error); toast('Ak účet existuje, odkaz je na ceste.'); screen = 'login'; draw(); },
   async newpass(f) { if (f.password !== f.again) return toast('Heslá sa nezhodujú.'); const { error } = await sb.auth.updateUser({ password: f.password }); if (error) return authError(error); toast('Heslo je zmenené'); screen = S.me ? 'app' : 'load'; ctx = ''; draw(); run(); },
   ob1(f) { Object.assign(ob, basicsOf(f)); step = 2; draw(); scrollTo(0, 0); },
-  async ob2(f) { S.me = { id: user.id, ...ob, ...goalsOf(f) }; setFocus(f.focus); S.news = BUILD; step = 1; ob = {}; if (f.old) await bringOld(); screen = 'app'; tab = 'me'; span = 'day'; commit('Hotovo, môžeš zapisovať'); scrollTo(0, 0); },
+  async ob2(f) { S.me = { id: user.id, ...ob, ...goalsOf(f) }; setFocus(f.focus); S.news = BUILD; step = 1; ob = {}; if (f.old) await bringOld(); screen = 'app'; tab = 'me'; span = 'day'; commit(); A.wiz(); },
   basics(f) { Object.assign(S.me, basicsOf(f)); commit('Uložené', 'basics'); },
   async giphy(f) { const k = f.key.trim(); if (!/^[A-Za-z0-9]{0,64}$/.test(k)) return toast('Kľúč má mať len písmená a číslice.'); const { error } = await sb.from('config').update({ giphy_key: k }).eq('id', true); if (error) throw error; S.giphy = k; gifMemo = {}; commit(k ? 'GIFy sú zapnuté' : 'GIFy sú vypnuté', 'giphy'); },
   goals(f) { Object.assign(S.me, goalsOf(f)); setFocus(f.focus); commit('Ciele uložené', 'goals'); },
-  food(f) { Object.assign(day(), { food: f.food.trim(), kcal: Math.min(20000, Math.round(val(f.kcal))) }); commit('Jedlo uložené', 'food'); },
+  eat(f) { const l = eaten(date), n = f.n.trim().slice(0, 60); if (!n) return; if (l.length >= 40) return toast('Na jeden deň je to už dosť položiek.'); setEaten(date, [...l, { n, k: Math.min(9999, Math.round(val(f.k))) }]); commit('Jedlo pridané', 'eat'); },
+  body(f) { if (saveBody(f)) commit('Údaje uložené', 'body'); },
+  wzbody(f) { if (saveBody(f)) { save(S, user.id); push(); A.wznext(); } },
   steps(f) { day().steps = Math.min(200000, Math.round(val(f.steps))); commit('Kroky uložené', 'steps'); },
   addex(f) { const ex = f.ex.trim(); if (!ex) return; if (S.draft.ex.some(e => same(e.ex, ex))) return toast('Tento cvik tam už je.'); addEx(ex, !!f.t); commit('', 'addex'); $('[data-f=addex] input')?.scrollIntoView({ block: 'center' }); },
   routine(f) { const name = f.name.trim(), id = uid(); if (!name) return; S.routines[id] = { name, ex: [], n: Date.now(), ...(f.kind === 'time' ? { kind: 'time' } : {}) }; if (f.kind === 'time') { gym = id; commit('Tréning vytvorený', 'routine'); } else { gym = ''; startWork(id); } },
   act(f) { const min = Math.round(val(f.min)); if (!min) return toast('Doplň počet minút.'); (day().activities ||= []).push({ id: uid(), type: S.routines[gym].name, min, hard: f.hard, at: Date.now() }); gym = ''; commit('Tréning uložený', 'act'); },
   meas(f) { S.measures[week] = Object.fromEntries(Object.keys(MEAS).map(k => [k, val(f[k])])); commit('Miery uložené', 'meas'); },
-  review(f) { S.reviews[week] = { good: f.good, bad: f.bad, focus: f.focus }; commit('Update uložený', 'review'); },
+  review(f) { S.reviews[week] = { good: f.good, bad: f.bad, focus: f.focus, ...(f.pain ? { pain: f.pain } : {}) }; commit('Poznámky uložené', 'review'); },
   async tip(f) {
     const u = f.url.trim(); if (u && !safeUrl(u)) return toast('Odkaz musí začínať https://');
     const t = { i: uid(), k: tsec, ex: f.ex.trim(), note: f.note.trim(), url: safeUrl(u) };
@@ -487,7 +611,7 @@ const F = {
   goal(f) {
     const g = { type: f.type }, t = val(f.target), a = val(f.start);
     if (f.type === 'own') Object.assign(g, { text: f.text.trim(), pct: 0 }); else g.target = t;
-    if (f.type === 'lift') { Object.assign(g, { ex: f.ex.trim(), start: a }); if (t <= a) return toast('Cieľ musí byť vyšší ako to, čo dvíhaš teraz.'); }
+    if (f.type === 'lift') { Object.assign(g, { ex: f.ex.trim(), start: a }); if (looksMachine(g.ex) && S.x.gyms?.cur) g.gym = S.x.gyms.cur; if (t <= a) return toast('Cieľ musí byť vyšší ako to, čo dvíhaš teraz.'); }
     if (f.type === 'weight') { g.start = a; if (!t || !a || t === a) return toast('Doplň váhu na začiatku a odlišný cieľ.'); }
     if (f.type === 'own' ? !g.text : !t) return toast('Doplň cieľ.');
     S.goals[month] = g; gtype = ''; commit('Cieľ uložený', 'goal');
@@ -508,7 +632,7 @@ const A = {
     const e = feed().find(x => x.id === b.id); if (!e) return;
     if (e.kind === 'win') { bspan = 'week'; mode = 'fair'; setWeek(e.week); open('board'); }
     else {
-      if (e.month) { span = 'month'; month = e.month; } else { span = 'day'; date = e.day; week = monday(date); dsec = e.ref ? 'gym' : 'sum'; }
+      if (e.month) { span = 'month'; month = e.month; } else if (e.week) { span = 'week'; wsec = 'sum'; setWeek(e.week); } else { span = 'day'; date = e.day; week = monday(date); dsec = e.ref ? 'gym' : 'sum'; }
       open(e.who === S.me.id ? 'me' : e.who);
     }
     back = true; draw();
@@ -535,13 +659,42 @@ const A = {
   gym(b) { gym = b.k; draw(); },
   dsec(b) { dsec = b.k; draw(); }, wsec(b) { wsec = b.k; draw(); },
   startw(b) { if (S.routines[b.id].kind === 'time') { gym = b.id; draw(); } else startWork(b.id); },
-  editw(b) { if (S.draft) return toast('Najprv dokonči rozpísaný tréning.'); const x = day().sessions.find(y => y.id === b.id); S.draft = { date, rid: x.rid || '', sid: x.id, name: x.name || 'Tréning', ex: byEx(x.sets).map(g => ({ ex: g.ex, ...(g.t ? { t: 1 } : {}), sets: g.sets.map(y => ({ kg: y.kg || '', reps: y.reps, done: true })) })) }; commit(); go('gym'); },
+  editw(b) { if (S.draft) return toast('Najprv dokonči rozpísaný tréning.'); const x = day().sessions.find(y => y.id === b.id); S.draft = { date, rid: x.rid || '', sid: x.id, name: x.name || 'Tréning', gym: x.gym || '', ex: byEx(x.sets).map(g => ({ ex: g.ex, ...(g.t ? { t: 1 } : {}), ...(g.m ? { m: 1 } : {}), sets: g.sets.map(y => ({ kg: y.kg || '', reps: y.reps, done: true })) })) }; commit(); go('gym'); },
   dropw() { if (!confirm(S.draft.sid ? 'Zrušiť úpravu? Pôvodný tréning zostane.' : 'Zahodiť rozpísaný tréning?')) return; S.draft = null; commit(); },
   addset(b) { const e = S.draft.ex[b.i]; e.sets.push({ kg: e.sets.at(-1)?.kg || '', reps: '', done: false }); commit(); },
+  mach(b) { const e = S.draft.ex[b.i]; if (e.m) delete e.m; else e.m = 1; commit(e.m ? 'Porovnáva sa len v tomto fitku' : 'Porovnáva sa vo všetkých fitkách'); },
+  swap(b) { libFor = +b.i; A.showlib(); }, lib() { libFor = -1; A.showlib(); },
+  showlib() { const d = $('#lib'); d.querySelector('input').value = ''; drawLib(); d.showModal(); d.querySelector('.found').scrollTop = 0; },
+  closelib() { $('#lib').close(); },
+  libpick(b) {
+    const x = EXDB.find(e => e.id === b.k), w = S.draft, old = w.ex[libFor]; $('#lib').close(); if (!old && w.ex.length >= 30) return;
+    addEx(x.name, !!x.t, { m: !!x.m, plan: old?.plan || w.ex.some(e => e.plan) ? (({ sets, lo, hi, t }) => ({ sets, lo, hi, ...(x.t ? { t: 1 } : {}) }))(dose(x, S.x.plan || { level: S.me.level, focus: S.focus })) : undefined });
+    if (old) w.ex.splice(libFor, 1, w.ex.pop()); commit(old ? 'Cvik vymenený' : 'Cvik pridaný');
+  },
+  addgym() { if (newGym()) commit('Fitko pridané'); },
+  rengym(b) { const g = gyms().find(x => x.id === b.id), n = prompt('Názov fitka', g.n)?.trim().slice(0, 40); if (n) { g.n = n; commit('Premenované'); } },
+  delgym(b) { if (!confirm('Odstrániť fitko z ponuky? Odcvičené tréningy zostanú.')) return; S.x.gyms = { list: gyms().filter(g => g.id !== b.id), cur: S.x.gyms.cur === b.id ? '' : S.x.gyms.cur }; commit('Odstránené'); },
+  uneat(b) { setEaten(date, eaten(date).filter((_, i) => i !== +b.i)); commit(); },
+  eatfav(b) { const f = S.x.meals[b.i], l = eaten(date); if (l.length < 40) { setEaten(date, [...l, { ...f }]); commit('Jedlo pridané'); } },
+  fav(b) { const i = eaten(date)[b.i], l = Array.isArray(S.x.meals) ? S.x.meals : [], n = i.n.slice(0, 60); S.x.meals = l.some(f => same(f.n, i.n)) ? l.filter(f => !same(f.n, i.n)) : [...l, { n, k: i.k }].slice(-40); if (!S.x.meals.length) delete S.x.meals; commit(); },
+  kcaloff() { S.x.body = { ...S.x.body, off: !S.x.body?.off }; commit(); },
+  noplan() { S.x.noplan = true; commit('Program nájdeš na karte Tréning'); },
+  closeweek() { S.done[week] = new Date().toISOString(); wsec = 'eval'; commit('Týždeň je uzavretý'); scrollTo(0, 0); },
+  wiz() { const p = S.x.plan || {}; wz = { step: 0, a: { focus: S.focus || '', level: S.me.level, days: p.days || Math.min(6, Math.max(2, S.me.trainGoal)), min: p.min || '', place: p.place || '', avoid: p.avoid || '', split: p.split || '' } }; open('wiz'); },
+  wznext() { wz.step++; draw(); scrollTo(0, 0); },
+  wzback() { if (!wz.step) return open('me'); wz.step--; draw(); scrollTo(0, 0); },
+  wzpick(b) { const k = WZ[wz.step]; wz.a[k] = ['level', 'days', 'min'].includes(k) ? +b.k : b.k; if (k === 'days' && SPLITS[wz.a.split]?.[1] !== wz.a.days) wz.a.split = ''; A.wznext(); },
+  wzavoid(b) { const a = wz.a; a.avoid = a.avoid.includes(b.k) ? a.avoid.replace(b.k, '') : a.avoid + b.k; draw(); },
+  wzsave() {
+    const a = wz.a, old = S.x.plan?.ids || []; if (old.some(id => S.routines[id]) && !confirm('Nahradiť doterajší program novým? Odcvičené tréningy zostanú.')) return;
+    for (const id of old) delete S.routines[id];
+    const t = Date.now(), ids = build(a).map((d, i) => { const id = uid(); S.routines[id] = { name: d.name, n: t + i, ...(d.kind ? { kind: d.kind, ex: [] } : { ex: d.ex.map(e => e.ex), hold: d.ex.filter(e => e.t).map(e => e.ex), mach: d.ex.filter(e => e.m).map(e => e.ex), plan: d.ex.map(({ ex, sets, lo, hi, t }) => ({ ex, sets, lo, hi, ...(t ? { t } : {}) })) }) }; return id; });
+    setFocus(a.focus); S.me.level = a.level; S.me.trainGoal = a.days; S.x.plan = { ...a, ids, at: today() }; span = 'day'; dsec = 'gym'; gym = ''; setWeek(monday(today())); wz = null; tab = 'me'; commit('Program je pripravený'); scrollTo(0, 0);
+  },
   delset(b) { const e = S.draft.ex[b.i]; if (e.sets.length < 2) return toast('Cvik odoberieš krížikom pri názve.'); if (!confirm('Zmazať túto sériu?')) return; e.sets.splice(+b.j, 1); commit(); },
   delex(b) { if (!confirm('Odobrať tento cvik z tréningu?')) return; S.draft.ex.splice(+b.i, 1); commit(); },
   tick(b) {
-    const w = S.draft, e = w.ex[b.i], x = e.sets[b.j], p = past(S.days, e.ex, w.date, w.sid, !!e.t)[0]?.sets[b.j];
+    const w = S.draft, e = w.ex[b.i], x = e.sets[b.j], p = pastOf(e, w)[0]?.sets[b.j];
     // Prázdne políčka pri odškrtnutí prevezmú minulé hodnoty.
     if (!x.done) { if (x.reps === '' && p) x.reps = p.reps; if (x.kg === '' && p?.kg) x.kg = p.kg; if (!Math.round(val(x.reps))) return toast(e.t ? 'Doplň sekundy.' : 'Doplň opakovania.'); }
     x.done = !x.done; commit();
@@ -549,12 +702,12 @@ const A = {
   renrout() { const id = S.draft?.rid || gym, x = S.routines[id], name = prompt('Názov tréningu', S.draft?.name || x?.name)?.trim().slice(0, 30); if (!name) return; if (S.draft) S.draft.name = name; S.routines[id] = { ex: [], n: Date.now(), ...x, name }; commit('Premenované'); },
   delrout() { const id = S.draft?.rid || gym; if (!confirm(`Odstrániť ${S.routines[id]?.name || S.draft?.name} z ponuky? Odcvičené tréningy zostanú.`)) return; delete S.routines[id]; S.draft = null; gym = ''; commit('Odstránené'); },
   finish() {
-    const w = S.draft, sets = w.ex.flatMap(e => e.sets.filter(x => Math.round(val(x.reps)) > 0).map(x => ({ ex: e.ex, kg: Math.min(1000, val(x.kg)), reps: Math.min(10000, Math.round(val(x.reps))), ...(e.t ? { t: 1 } : {}) })));
+    const w = S.draft, sets = w.ex.flatMap(e => e.sets.filter(x => Math.round(val(x.reps)) > 0).map(x => ({ ex: e.ex, kg: Math.min(1000, val(x.kg)), reps: Math.min(10000, Math.round(val(x.reps))), ...(e.t ? { t: 1 } : {}), ...(e.m && w.gym ? { m: 1 } : {}) })));
     if (!sets.length) return toast('Doplň aspoň jednu sériu.');
-    const g = byEx(sets), cmpd = g.map(e => [e, past(S.days, e.ex, w.date, w.sid, !!e.t)[0]]).filter(x => x[1]), up = cmpd.filter(([e, h]) => bestOf(e.sets) > bestOf(h.sets)).length;
-    const d = S.days[w.date] ||= {}, x = { id: w.sid || uid(), name: w.name, sets, at: (w.sid && d.sessions?.find(y => y.id === w.sid)?.at) || Date.now() }; if (w.rid) x.rid = w.rid;
+    const g = byEx(sets), cmpd = g.map(e => [e, pastOf(e, w)[0]]).filter(x => x[1]), up = cmpd.filter(([e, h]) => bestOf(e.sets) > bestOf(h.sets)).length;
+    const d = S.days[w.date] ||= {}, x = { id: w.sid || uid(), name: w.name, sets, at: (w.sid && d.sessions?.find(y => y.id === w.sid)?.at) || Date.now() }; if (w.rid) x.rid = w.rid; if (w.gym) x.gym = w.gym;
     d.sessions = w.sid ? (d.sessions || []).map(y => y.id === w.sid ? x : y) : [...(d.sessions || []), x];
-    if (w.rid && !w.sid) S.routines[w.rid] = { n: Date.now(), ...S.routines[w.rid], name: w.name, ex: w.ex.map(e => e.ex), hold: w.ex.filter(e => e.t).map(e => e.ex) };
+    if (w.rid && !w.sid) S.routines[w.rid] = { n: Date.now(), ...S.routines[w.rid], name: w.name, ex: w.ex.map(e => e.ex), hold: w.ex.filter(e => e.t).map(e => e.ex), mach: w.ex.filter(e => e.m).map(e => e.ex), plan: w.ex.filter(e => e.plan).map(e => ({ ...e.plan, ex: e.ex })) };
     S.draft = null; commit(cmpd.length ? `Tréning uložený. Zlepšenie: ${up} z ${cmpd.length} cvikov.` : 'Tréning uložený. Cviky tu nabudúce nájdeš.');
   },
   async delpic(b) { if (!confirm('Natrvalo zmazať túto fotku?')) return; await delPhoto('telo', b.id); pics = pics.filter(p => p.id !== b.id); draw(); },
@@ -584,6 +737,7 @@ gocheck() {
     Object.assign(document.createElement('a'), { href: u, download: `trening-os-${today()}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 9000);
   }
 };
+const setForm = (k, v) => { S.x[`form:${week}`] = { ...S.x[`form:${week}`], [k]: v }; commit('Uložené'); };
 const C = {
   focus(e) { setFocus(e.value); commit('Zameranie uložené'); },
   cmp(e) { cmp = e.value; draw(); },
@@ -595,6 +749,12 @@ const C = {
     S.ratings = S.ratings.filter(x => !(x.rater === row.rater && x.target === row.target && x.day === row.day)); if (k) S.ratings.push({ ...row, score: k }); save(S, user.id); toast(k ? 'Hodnotenie uložené' : 'Hodnotenie zrušené'); draw();
   },
   color(e) { S.color = hexOf(e.value); commit('Farba uložená'); },
+  gym(e) {
+    let id = e.value; if (id === 'new') { id = newGym(); if (!id) return draw(); }
+    if (S.draft) S.draft.gym = id; if (!S.draft?.sid && (id || S.x.gyms)) S.x.gyms = { list: gyms(), cur: id }; commit(id ? `Fitko: ${gymName(id)}` : '');
+  },
+  feel(e) { setForm('feel', +e.value); }, energy(e) { setForm('energy', +e.value); },
+  nopic(e) { if (e.checked) S.x.nopic = true; else delete S.x.nopic; commit(); },
   gtype(e) { gtype = e.value; draw('goal'); },
   async photo(e) { await addPic(e.files[0]); toast('Fotka uložená'); draw(); }
 };

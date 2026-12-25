@@ -16,13 +16,15 @@ const norm = s => s.trim().toLowerCase();
 // Odhad maxima na 1 opakovanie (Epley); pri cvikoch bez váhy počet opakovaní.
 // Výdrž má t: 1 a v reps sekundy; porovnáva sa čas, pri záťaži čas krát kg.
 export const kind = s => (s.t ? '|t' : '|') + (s.kg > 0 ? 'kg' : 'r');
+// Stroje a kladky (m: 1) sa porovnávajú len v tom istom fitku, voľné váhy všade.
+export const exKey = (s, gym) => norm(s.ex) + kind(s) + (s.m && gym ? `@${gym}` : '');
 export const lifted = s => s.t ? 0 : s.kg * s.reps;
 export const amount = s => !s.t ? s.reps.toLocaleString('sk-SK') : s.reps < 60 ? `${s.reps} s` : `${Math.floor(s.reps / 60)}:${pad(s.reps % 60)} min`;
 export const strength = s => s.t ? s.reps * (s.kg > 0 ? s.kg : 1) : s.kg > 0 ? s.kg * (1 + Math.min(s.reps, 12) / 30) : s.reps;
 const bests = (days, dates) => {
   const out = {};
   for (const d of dates) for (const ses of days[d]?.sessions || []) for (const s of ses.sets) {
-    const k = norm(s.ex) + kind(s);
+    const k = exKey(s, ses.gym);
     out[k] = Math.max(out[k] || 0, strength(s));
   }
   return out;
@@ -39,8 +41,8 @@ export function strengthChange(days, week) {
 export function exercises(days, week) {
   const before = bests(days, Array.from({ length: 28 }, (_, i) => addDays(week, -i - 1))), out = {};
   for (const d of weekDays(week)) for (const ses of days[d]?.sessions || []) for (const s of ses.sets) {
-    const k = norm(s.ex) + kind(s);
-    if (!out[k] || strength(s) > strength(out[k])) out[k] = { ex: s.ex, kg: s.kg, reps: s.reps, ...(s.t ? { t: 1 } : {}), ch: before[k] ? Math.round((strength(s) / before[k] - 1) * 1e4) / 1e4 : null };
+    const k = exKey(s, ses.gym);
+    if (!out[k] || strength(s) > strength(out[k])) out[k] = { ex: s.ex, kg: s.kg, reps: s.reps, ...(s.t ? { t: 1 } : {}), ...(s.m ? { m: 1 } : {}), ch: before[k] ? Math.round((strength(s) / before[k] - 1) * 1e4) / 1e4 : null };
   }
   return Object.values(out);
 }
@@ -64,7 +66,7 @@ export function goalProgress(state, m) {
   if (g.type === 'train') { const now = D.filter(trained).length; return { label: `Tréningové dni: ${g.target}`, pct: clamp(now / g.target), now, unit: '' }; }
   if (g.type === 'steps') { const now = D.reduce((a, d) => a + (d?.steps || 0), 0); return { label: `Kroky spolu: ${n(g.target)}`, pct: clamp(now / g.target), now, unit: '' }; }
   if (g.type === 'lift') {
-    const now = Math.max(g.start, ...D.flatMap(d => d?.sessions || []).flatMap(s => s.sets).filter(s => !s.t && norm(s.ex) === norm(g.ex)).map(s => s.kg));
+    const now = Math.max(g.start, ...D.flatMap(d => d?.sessions || []).flatMap(s => s.sets.filter(x => !g.gym || x.m && s.gym === g.gym)).filter(s => !s.t && norm(s.ex) === norm(g.ex)).map(s => s.kg));
     return { label: `${g.ex}: ${n(g.target)} kg`, pct: clamp((now - g.start) / (g.target - g.start)), now, unit: ' kg' };
   }
   if (g.type === 'weight') {

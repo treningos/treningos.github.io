@@ -54,3 +54,32 @@ test('výdrž: čas sa porovnáva zvlášť a neráta sa do kg', () => {
   assert.equal(strengthChange({ ...d(-3, [{ ex: 'Plank', kg: 0, reps: 40 }]), ...d(1, [h(50)]) }, W), null);
   assert.equal(exercises(d(1, [h(50)]), W)[0].t, 1); assert.equal(lifted(h(60, 20)), 0); assert.equal(amount(h(45)), '45 s'); assert.equal(amount(h(75)), '1:15 min');
 });
+import { SPLITS, build as makePlan, recommend, splitsFor, options, advice as tipFor } from './program.js';
+import { EXDB, findEx, looksMachine } from './exdb.js';
+import { kcalRange } from './kcal.js';
+import { streak } from './feed.js';
+import { existsSync } from 'node:fs';
+test('stroje sa porovnávajú len v tom istom fitku', () => {
+  const d = (g1, g2, m) => ({ [addDays(W, -3)]: { sessions: [{ gym: g1, sets: [{ ex: 'Kladka', kg: 45, reps: 8, ...m }] }] }, [addDays(W, 1)]: { sessions: [{ gym: g2, sets: [{ ex: 'Kladka', kg: 70, reps: 8, ...m }] }] } });
+  assert.equal(strengthChange(d('a', 'b', { m: 1 }), W), null); assert.ok(strengthChange(d('a', 'a', { m: 1 }), W) > 0.5); assert.ok(strengthChange(d('a', 'b', {}), W) > 0.5);
+  assert.ok(looksMachine('Sťahovanie kladky') && looksMachine('Leg press') && !looksMachine('Bench press'));
+});
+test('program: každé rozdelenie má cviky podľa vybavenia', () => {
+  for (const split in SPLITS) for (const place of ['gym', 'dumb', 'dumbn', 'none']) for (const avoid of ['', 'k', 'kls']) for (const min of [30, 60, 75]) for (const level of [1, 2, 3]) {
+    const days = makePlan({ split, place, avoid, min, level, focus: 'gain' }); assert.equal(days.length, SPLITS[split][1]);
+    for (const x of days.filter(y => !y.kind)) { assert.ok(x.ex.length >= 4, `${split} ${place} ${avoid} ${x.name}`); assert.equal(new Set(x.ex.map(e => e.ex)).size, x.ex.length); for (const e of x.ex) { const b = findEx(e.ex); assert.ok(![...avoid].some(r => b.risk.includes(r))); if (place === 'none') assert.equal(b.at, 'b'); if (place === 'dumbn') assert.ok(!b.b && b.at !== 'f'); assert.ok(e.lo < e.hi && e.sets >= 2); } }
+  }
+  for (const n of [2, 3, 4, 5, 6]) { assert.ok(splitsFor(n).length > 1); assert.match(SPLITS[recommend({ days: n, focus: 'fit', level: 2 })][2].join(), /Kondička/); }
+  assert.match(SPLITS[recommend({ days: 3, focus: 'gain', level: 1 })][0], /Celé telo/); assert.ok(options('squat', { place: 'gym', level: 1 })[0].m);
+});
+test('zbierka cvikov má obrázky aj postup', () => { assert.equal(new Set(EXDB.map(e => e.name)).size, EXDB.length); for (const e of EXDB) { assert.ok(e.how && e.bad && e.muscles, e.id); for (const i of e.t ? [1] : [1, 2]) assert.ok(existsSync(`cviky/${e.id}-${i}.webp`), e.id); } });
+test('pridanie váhy až po splnení rozsahu', () => { const p = { sets: 2, lo: 6, hi: 10 }, s = (...r) => r.map(reps => ({ kg: 80, reps })); assert.match(tipFor(p, s(10, 10)), /82,5/); assert.equal(tipFor(p, s(10, 9)), ''); assert.equal(tipFor(p, s(10)), ''); });
+test('kalórie: rozsah a poistky', () => {
+  const b = { kg: 80, cm: 180, age: 25, sex: 'm', trainGoal: 4, steps: 10000 }, k = o => kcalRange({ ...b, ...o });
+  assert.ok(k({ focus: 'lose' }).hi < k({ focus: 'health' }).lo + 200 && k({ focus: 'gain' }).lo > k({ focus: 'health' }).lo); assert.equal(k({ age: 17 }).why, 'age'); assert.equal(k({ focus: 'lose', kg: 62 }).why, 'low'); assert.equal(k({ cm: 0 }).why, 'data');
+  for (const sex of ['m', 'f', 'x']) for (const kg of [50, 60, 90, 140]) for (const cm of [150, 165, 190]) for (const age of [18, 40, 75]) for (const focus of ['lose', 'cut', 'gain', 'fit']) for (const pace of [null, 0, -2, 1]) { const r = kcalRange({ kg, cm, age, sex, focus, pace, trainGoal: 2, steps: 5000 }); if (r.lo) assert.ok(r.lo >= 1500 && r.hi - r.lo >= 150 && r.hi - r.lo <= 300, JSON.stringify([kg, cm, age, sex, focus, pace, r])); }
+});
+test('séria týždňov a udalosť na Nástenke', () => {
+  const done = { [W]: `${addDays(W, 6)}T18:00:00Z`, [addDays(W, -7)]: '2026-01-01', [addDays(W, -21)]: '2026-01-01' }; assert.equal(streak(done, W), 2); assert.equal(streak(done, addDays(W, 7)), 0);
+  const e = events({ me: { id: 'a', name: 'A' }, days: {}, people: {}, done }, addDays(W, 7)).find(x => x.kind === 'done'); assert.match(e.sub, /2/); assert.equal(e.week, W);
+});

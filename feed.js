@@ -1,8 +1,11 @@
 // Udalosti na Nástenke sa počítajú zo zápisov, takže ich netreba ukladať zvlášť.
-import { addDays, monday, weekDays, parse, strength, amount, summarize, total } from './score.js';
+import { addDays, monday, weekDays, parse, strength, amount, exKey, summarize, total } from './score.js';
 export const GIF_URL = /^https:\/\/(media\d*|i)\.giphy\.com\/[\w./=?&%-]+$/;
-const noon = d => parse(d).getTime() + 12 * 3600e3, best = sets => Math.max(...sets.map(strength)), key = x => x.ex.trim().toLowerCase() + (x.t ? '|t' : '');
+const noon = d => parse(d).getTime() + 12 * 3600e3, best = sets => Math.max(...sets.map(strength));
 const n = (x, d = 0) => x.toLocaleString('sk-SK', { maximumFractionDigits: d }), kg = x => `${x.kg ? n(x.kg, 1) + ' kg × ' : ''}${amount(x)}`;
+
+// Koľko týždňov po sebe je uzavretých, vrátane týždňa w.
+export const streak = (done, w) => { let n = 0; for (; done?.[w]; w = addDays(w, -7)) n++; return n; };
 
 export function events(S, today, days = 21) {
   const out = [], from = addDays(today, -days), crew = [S, ...Object.values(S.people)];
@@ -11,7 +14,7 @@ export function events(S, today, days = 21) {
     for (const d of Object.keys(p.days).filter(d => d <= today).sort()) {
       const x = p.days[d], show = d >= from;
       for (const s of x.sessions || []) {
-        const g = {}; for (const t of s.sets) (g[key(t)] ||= []).push(t);
+        const g = {}; for (const t of s.sets) (g[exKey(t, s.gym)] ||= []).push(t);
         let up = null, rec = null;
         for (const k in g) {
           const b = best(g[k]), o = seen[k], top = g[k].find(t => strength(t) === b);
@@ -24,6 +27,7 @@ export function events(S, today, days = 21) {
       // Rekord v krokoch až po týždni zápisov, inak by bol rekordom každý druhý deň.
       if (x.steps) { if (show && count >= 7 && x.steps > steps) out.push({ id: `k:${who}:${d}`, day: d, kind: 'rec', who, at: noon(d) + 8 * 3600e3, text: `${name} má rekord v krokoch`, sub: `${n(x.steps)} za deň`, up: 0 }); steps = Math.max(steps, x.steps); count++; }
     }
+    for (const [w, at] of Object.entries(p.done || {})) { const t = Date.parse(at) || 0; if (t >= noon(from)) out.push({ id: `f:${who}:${w}`, week: w, kind: 'done', who, at: t, text: `${name} uzavrel týždeň`, sub: `Týždne po sebe: ${streak(p.done, w)}`, up: 0 }); }
     for (const [m, g] of Object.entries(p.reached || {})) if (g.at >= noon(from)) out.push({ id: `g:${who}:${m}`, month: m, kind: 'rec', who, at: g.at, text: `${name} splnil mesačný cieľ`, sub: g.label, up: 0 });
   }
   for (let w = addDays(monday(today), -7); w >= from; w = addDays(w, -7)) {

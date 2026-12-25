@@ -1,5 +1,16 @@
 [
   {
+    "id": 7,
+    "date": "2026-12-25",
+    "items": [
+      {"t": "Program na mieru", "how": "Môj profil, Prehľad alebo Tréning, Zostaviť program. Po krátkom dotazníku dostaneš hotové tréningy, napríklad Upper a Lower. Pri každom cviku je počet sérií, postup, obrázky a častá chyba. Cvik môžeš vymeniť alebo pridať vlastný."},
+      {"t": "Rôzne fitká", "how": "Pri tréningu si hore vyber fitko. Stroje a kladky sa potom porovnávajú len v tom istom fitku, voľné váhy všade. Ak appka druh cviku neuhádne, prepneš ho tlačidlom Stroj alebo Voľné váhy pod cvikom."},
+      {"t": "Týždenný formulár a sumár", "how": "Ťukni na dátum, vyber Týždeň a kartu Formulár. Vyplň fotku, váhu a pocit a od soboty týždeň uzavri. Počíta sa séria týždňov po sebe. Na karte Sumár uvidíš, o koľko si silnejší a na čo sa sústrediť."},
+      {"t": "Kalórie", "how": "Na karte Jedlo pridávaš jedlá po jednom a hviezdičkou si uložíš obľúbené. Vedľa je orientačný denný rozsah podľa tvojho cieľa. Vidíš ho len ty a dá sa skryť."},
+      {"t": "Zbierka cvikov", "how": "Tipy, tri bodky vpravo hore, Zbierka cvikov. Pri každom cviku je postup, obrázky a svaly."}
+    ]
+  },
+  {
     "id": 6,
     "date": "2026-12-21",
     "items": [

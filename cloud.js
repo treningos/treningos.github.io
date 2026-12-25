@@ -13,13 +13,13 @@ const n = (x, max) => Math.min(max, Math.max(0, Number(x) || 0)), id = x => /^[a
 const HARD = ['ľahká', 'stredná', 'ťažká'], arr = x => Array.isArray(x) ? x : [];
 const dayIn = r => ({
   steps: n(r.steps, 2e5), sleep: n(r.sleep, 24), food: str(r.food, 300), kcal: n(r.kcal, 2e4),
-  sessions: arr(r.sessions).map(s => ({ id: id(s?.id), ...(str(s?.name, 30) ? { name: str(s.name, 30) } : {}), ...(s?.rid ? { rid: id(s.rid) } : {}), ...(s?.at ? { at: n(s.at, 4e12) } : {}), sets: arr(s?.sets).filter(x => str(x?.ex, 50)).map(x => ({ ex: str(x.ex, 50), kg: n(x.kg, 1000), reps: n(x.reps, 1e4), ...(x.t ? { t: 1 } : {}) })) })).filter(s => s.sets.length),
+  sessions: arr(r.sessions).map(s => ({ id: id(s?.id), ...(str(s?.name, 30) ? { name: str(s.name, 30) } : {}), ...(s?.rid ? { rid: id(s.rid) } : {}), ...(s?.at ? { at: n(s.at, 4e12) } : {}), ...(s?.gym ? { gym: id(s.gym) } : {}), sets: arr(s?.sets).filter(x => str(x?.ex, 50)).map(x => ({ ex: str(x.ex, 50), kg: n(x.kg, 1000), reps: n(x.reps, 1e4), ...(x.t ? { t: 1 } : {}), ...(x.m ? { m: 1 } : {}) })) })).filter(s => s.sets.length),
   activities: arr(r.activities).map(a => ({ id: id(a?.id), type: str(a?.type, 30), min: n(a?.min, 1440), hard: HARD.includes(a?.hard) ? a.hard : 'stredná', ...(a?.at ? { at: n(a.at, 4e12) } : {}) }))
 });
 const tipIn = r => ({ i: r.id, k: r.kind === 'food' ? 'food' : 'ex', ex: str(r.title, 50), note: str(r.note, 160), url: safeUrl(r.url), photo: !!r.photo });
 const meIn = r => ({ id: r.user_id, name: str(r.name, 30), level: +r.level, trainGoal: +r.train_goal, stepsGoal: +r.steps_goal, sleepGoal: +r.sleep_goal });
-const PK = { profiles: ['user_id'], days: ['user_id', 'day'], private_data: ['user_id', 'key'], goals: ['user_id', 'month'], tips: ['id'] };
-const COLS = { profiles: 'user_id,name,level,train_goal,steps_goal,sleep_goal', days: 'user_id,day,steps,sleep,food,kcal,sessions,activities', private_data: 'user_id,key,data', goals: 'user_id,month,label,pct', tips: 'id,user_id,kind,title,note,url,photo' };
+const PK = { profiles: ['user_id'], days: ['user_id', 'day'], private_data: ['user_id', 'key'], goals: ['user_id', 'month'], tips: ['id'], extras: ['user_id', 'key'], week_done: ['user_id', 'week'] };
+const COLS = { profiles: 'user_id,name,level,train_goal,steps_goal,sleep_goal', days: 'user_id,day,steps,sleep,food,kcal,sessions,activities', private_data: 'user_id,key,data', goals: 'user_id,month,label,pct', tips: 'id,user_id,kind,title,note,url,photo', extras: 'user_id,key,data', week_done: 'user_id,week' };
 const keyOf = (t, r) => `${t}|${PK[t].filter(k => k !== 'user_id').map(k => r[k]).join()}`;
 
 function toRows(S, uid) {
@@ -38,22 +38,26 @@ function toRows(S, uid) {
   for (const m in S.goals) { priv(`goal:${m}`, S.goals[m]); const g = goalProgress(S, m); add('goals', { month: m, label: str(g.label, 90), pct: Math.round(g.pct * 1000) / 1000 }); }
   for (const k in S.routines) priv(`rout:${k}`, S.routines[k]);
   if (S.color || S.seen || S.news || S.focus) priv('ui', { ...(S.focus ? { focus: S.focus } : {}), ...(S.news ? { news: S.news } : {}), ...(S.color ? { color: S.color } : {}), ...(S.seen ? { seen: S.seen } : {}) });
+  for (const k in S.x) add('extras', { key: k, data: S.x[k] });
+  for (const w in S.done) add('week_done', { week: w });
   for (const t of S.tips) add('tips', { id: t.i, user_id: uid, kind: t.k, title: t.ex, note: t.note, url: t.url, photo: !!t.photo });
   return out;
 }
 function fromRows(S, rows) {
-  const days = {}, measures = {}, reviews = {}, goals = {}, tips = [], routines = {}, at = d => days[d] ||= {}; let me = null, color, focus, seen = 0, news = 0;
+  const days = {}, measures = {}, reviews = {}, goals = {}, tips = [], routines = {}, x = {}, done = {}, at = d => days[d] ||= {}; let me = null, color, focus, seen = 0, news = 0;
   for (const { t, r } of rows) {
     if (t === 'profiles') me = meIn(r);
     else if (t === 'days') Object.assign(at(r.day), dayIn(r));
     else if (t === 'tips') tips.push(tipIn(r));
+    else if (t === 'extras') x[r.key] = r.data;
+    else if (t === 'week_done') done[r.week] = S.done?.[r.week] || new Date().toISOString();
     else if (t === 'private_data') {
       const [k, a] = r.key.split(':');
       if (k === 'rate') for (const d in r.data) at(d).rate = r.data[d];
       if (k === 'meas') measures[a] = r.data; if (k === 'review') reviews[a] = r.data; if (k === 'goal') goals[a] = r.data; if (k === 'rout') routines[a] = { ...r.data, name: str(r.data.name, 30) || 'Tréning', ex: arr(r.data.ex).map(x => str(x, 50)).filter(Boolean), ...(arr(r.data.hold).length ? { hold: arr(r.data.hold).map(x => str(x, 50)) } : {}) }; if (k === 'ui') { color = r.data.color; focus = str(r.data.focus, 10) || undefined; seen = n(r.data.seen, 4e12); news = n(r.data.news, 1e6); }
     }
   }
-  Object.assign(S, { me, days, measures, reviews, goals, tips, color, routines, seen, news, focus });
+  Object.assign(S, { me, days, measures, reviews, goals, tips, color, routines, seen, news, focus, x, done });
 }
 async function all(q) {
   const out = [];
@@ -77,15 +81,16 @@ export async function sync(S, uid) {
     }
   }
   const from = addDays(iso(new Date()), -150), get = (t, f = q => q) => all(() => f(sb.from(t).select(COLS[t])).order(PK[t][0]).order(PK[t].at(-1)));
-  const [members, prof, mine, others, priv, goals, tips, ratings, invite, gifs, reacts, config, reached] = await Promise.all([
+  const [members, prof, mine, others, priv, goals, tips, ratings, invite, gifs, reacts, config, reached, extras, closed] = await Promise.all([
     all(() => sb.from('members').select('user_id,is_owner').order('user_id')), get('profiles'), get('days', q => q.eq('user_id', uid)), get('days', q => q.neq('user_id', uid).gte('day', from)),
     get('private_data'), get('goals'), all(() => sb.from('tips').select(COLS.tips).order('created_at').order('id')),
     all(() => sb.from('ratings').select('rater,target,day,score').gte('day', from).order('rater').order('target').order('day')), sb.from('invite').select('code').then(r => { if (r.error) throw r.error; return r.data; }),
     all(() => sb.from('gifs').select('id,event,user_id,gif,created_at').gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString()).order('created_at').order('id')), all(() => sb.from('event_reactions').select('event,user_id,emoji').gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString()).order('event').order('user_id').order('emoji')),
-    sb.from('config').select('giphy_key').then(r => { if (r.error) throw r.error; return r.data; }), all(() => sb.from('goals').select('user_id,month,label,reached_at').gte('pct', 1).order('user_id').order('month'))
+    sb.from('config').select('giphy_key').then(r => { if (r.error) throw r.error; return r.data; }), all(() => sb.from('goals').select('user_id,month,label,reached_at').gte('pct', 1).order('user_id').order('month')),
+    get('extras'), all(() => sb.from('week_done').select('user_id,week,closed_at').order('user_id').order('week'))
   ]);
   const before = canon({ ...S, base: 0 }), server = {}, own = (t, rows) => { for (const r of rows) if (r.user_id === uid) server[keyOf(t, r)] = { t, r }; };
-  own('profiles', prof); own('days', mine); own('private_data', priv); own('goals', goals); own('tips', tips);
+  own('profiles', prof); own('days', mine); own('private_data', priv); own('goals', goals); own('tips', tips); own('extras', extras); own('week_done', closed.map(({ user_id, week }) => ({ user_id, week })));
   // Čo sa medzitým zmenilo tu, má prednosť; odošle sa pri ďalšej synchronizácii.
   const now = toRows(S, uid), rows = [];
   for (const k of new Set([...Object.keys(server), ...Object.keys(now), ...Object.keys(base)])) {
@@ -96,10 +101,11 @@ export async function sync(S, uid) {
   fromRows(S, rows);
   const mem = new Set(members.map(m => m.user_id)); S.member = mem.has(uid); S.owner = members.some(m => m.user_id === uid && m.is_owner); S.invite = invite[0]?.code || '';
   S.people = {};
-  for (const r of prof) if (r.user_id !== uid && mem.has(r.user_id)) S.people[r.user_id] = { me: meIn(r), name: str(r.name, 30), days: {}, measures: {}, goals: {}, gpub: {}, tips: [] };
+  for (const r of prof) if (r.user_id !== uid && mem.has(r.user_id)) S.people[r.user_id] = { me: meIn(r), name: str(r.name, 30), days: {}, measures: {}, goals: {}, gpub: {}, tips: [], done: {} };
   for (const r of others) if (S.people[r.user_id]) S.people[r.user_id].days[r.day] = dayIn(r);
   for (const r of goals) if (S.people[r.user_id]) S.people[r.user_id].gpub[r.month] = { label: str(r.label, 90), pct: n(r.pct, 1), now: null, unit: '' };
   for (const r of tips) if (S.people[r.user_id]) S.people[r.user_id].tips.push(tipIn(r));
+  for (const r of closed) { const p = r.user_id === uid ? S : S.people[r.user_id]; if (p && (p !== S || S.done[r.week])) p.done[r.week] = r.closed_at; }
   S.ratings = ratings; S.gifs = gifs.filter(g => GIF_URL.test(g.gif)); S.reacts = reacts; S.giphy = str(config[0]?.giphy_key, 64); S.reached = {};
   for (const g of reached) { const p = g.user_id === uid ? S : S.people[g.user_id]; if (p && g.reached_at) (p.reached ||= {})[g.month] = { at: Date.parse(g.reached_at), label: str(g.label, 90) }; }
   return { changed: canon({ ...S, base: 0 }) !== before, bad, dirty: Object.keys({ ...toRows(S, uid), ...base }).some(k => changed(toRows(S, uid), base, k)) };
