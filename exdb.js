@@ -1,5 +1,5 @@
 // Cviky do programu. Obrázky: Exercise data by RepDB (repdb.co), vybrané cviky, texty sú vlastné.
-// Riadok: obrázok | názov | skupina | kde (f fitko, d činky, b bez náčinia) | m stroj alebo kladka, t výdrž, u každá strana zvlášť, b treba lavičku | zaťažuje k kolená, l kríže, s ramená | svaly | postup | častá chyba
+// Riadok: obrázok | názov | skupina | kde (f fitko, d činky, b bez náčinia) | m stroj alebo kladka, t výdrž, u každá strana zvlášť, b treba lavičku, w zatiaľ bez obrázka | zaťažuje k kolená, l kríže, s ramená | svaly | postup | častá chyba
 const RAW = `
 leg-press|Leg press|squat|f|m|k|predné stehná, zadok|Chodidlá daj na šírku ramien do stredu plošiny. Spúšťaj pomaly, kým máš kríže pritlačené k opierke, a vytlač cez celé chodidlá.|Zadok sa odlepí od sedadla alebo sa kolená vystrú do zámku.
 squat|Drep s činkou|squat|f||kl|predné stehná, zadok|Činku polož na horný chrbát, spevni brucho a sadni si medzi kolená. Hore tlač cez celé chodidlá.|Kolená padajú dnu a chrbát sa dole zaguľatí.
@@ -83,8 +83,11 @@ reverse-crunches|Obrátené skracovačky|core|b|||brucho|V ľahu priťahuj kolen
 bicycle-crunch|Bicykel v ľahu|core|b|u||brucho, bočné brucho|Pomaly priťahuj lakeť k opačnému kolenu a druhú nohu vystri.|Rýchle trhanie hlavou.
 russian-twist|Ruské otáčanie|core|d|u|l|bočné brucho|Sadni si, trup mierne zakloň a otáčaj hrudník zo strany na stranu.|Hýbu sa len ruky.
 bird-dog|Bird dog|core|b|u||stred tela, chrbát|Na štyroch vystri opačnú ruku a nohu. Panvu drž rovno.|Prehýba sa v krížoch.
-hollow-body-hold|Hollow hold|core|b|t||brucho|V ľahu tlač kríže do zeme a zdvihni ramená aj nohy. Drž.|Kríže sa odlepia, vtedy nohy zdvihni vyššie.`;
-export const EXDB = RAW.trim().split('\n').map(l => { const [id, name, p, at, f, risk, muscles, how, bad] = l.split('|'); return { id, name, p, at, ...(f.includes('m') ? { m: 1 } : {}), ...(f.includes('t') ? { t: 1 } : {}), ...(f.includes('u') ? { u: 1 } : {}), ...(f.includes('b') ? { b: 1 } : {}), risk, muscles, how, bad }; });
+hollow-body-hold|Hollow hold|core|b|t||brucho|V ľahu tlač kríže do zeme a zdvihni ramená aj nohy. Drž.|Kríže sa odlepia, vtedy nohy zdvihni vyššie.
+tuck-crunch|Skracovačky s kolenami k hrudníku|core|b|w|l|brucho|Ľahni si, ruky za hlavu a nohy drž tesne nad zemou. Naraz zdvihni lopatky a pritiahni kolená k hrudníku, potom pomaly späť.|Ruky ťahajú hlavu dopredu.
+seated-pull-in|Priťahovanie kolien v sede|core|b|w|l|brucho|Sadni si, ruky opri za sebou a nohy zdvihni nad zem. Kolená pritiahni k hrudníku a nohy znova takmer vystri.|Chrbát sa zaguľatí a telo sa hojdá.
+seated-toe-touch|Dotyky opačnej nohy v sede|core|b|w|l|bočné brucho, brucho|Sadni si s nohami vpred a rukami pri hlave. Zdvihni jednu nohu a opačnou rukou sa dotkni špičky, potom strany vymeň.|Hýbe sa len ruka a trup sa neotočí.`;
+export const EXDB = RAW.trim().split('\n').map(l => { const [id, name, p, at, f, risk, muscles, how, bad] = l.split('|'); return { id, name, p, at, ...(f.includes('m') ? { m: 1 } : {}), ...(f.includes('t') ? { t: 1 } : {}), ...(f.includes('u') ? { u: 1 } : {}), ...(f.includes('b') ? { b: 1 } : {}), ...(f.includes('w') ? { w: 1 } : {}), risk, muscles, how, bad }; });
 export const GROUPS = { squat: 'Drepy a tlak nohami', hinge: 'Ťahy zo zeme', lunge: 'Výpady', quad: 'Predné stehná', ham: 'Zadné stehná', glute: 'Zadok', calf: 'Lýtka', hpush: 'Tlaky na hrudník', ipush: 'Šikmé tlaky', fly: 'Rozpažovanie', vpush: 'Tlaky nad hlavu', lat: 'Bočné ramená', rear: 'Zadné ramená a horný chrbát', vpull: 'Zhyby a sťahovanie', hpull: 'Príťahy', bi: 'Biceps', tri: 'Triceps', core: 'Stred tela' };
 const norm = s => String(s).trim().toLowerCase(), BY = new Map(EXDB.flatMap(e => [[norm(e.name), e]]));
 export const findEx = name => BY.get(norm(name));

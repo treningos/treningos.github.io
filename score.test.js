@@ -72,7 +72,7 @@ test('program: každé rozdelenie má cviky podľa vybavenia', () => {
   for (const n of [2, 3, 4, 5, 6]) { assert.ok(splitsFor(n).length > 1); assert.match(SPLITS[recommend({ days: n, focus: 'fit', level: 2 })][2].join(), /Kondička/); }
   assert.match(SPLITS[recommend({ days: 3, focus: 'gain', level: 1 })][0], /Celé telo/); assert.ok(options('squat', { place: 'gym', level: 1 })[0].m);
 });
-test('zbierka cvikov má obrázky aj postup', () => { assert.equal(new Set(EXDB.map(e => e.name)).size, EXDB.length); for (const e of EXDB) { assert.ok(e.how && e.bad && e.muscles, e.id); for (const i of e.t ? [1] : [1, 2]) assert.ok(existsSync(`cviky/${e.id}-${i}.webp`), e.id); } });
+test('zbierka cvikov má obrázky aj postup', () => { assert.equal(new Set(EXDB.map(e => e.name)).size, EXDB.length); for (const e of EXDB) { assert.ok(e.how && e.bad && e.muscles, e.id); for (const i of e.w ? [] : e.t ? [1] : [1, 2]) assert.ok(existsSync(`cviky/${e.id}-${i}.webp`), e.id); } });
 test('pridanie váhy až po splnení rozsahu', () => { const p = { sets: 2, lo: 6, hi: 10 }, s = (...r) => r.map(reps => ({ kg: 80, reps })); assert.match(tipFor(p, s(10, 10)), /82,5/); assert.equal(tipFor(p, s(10, 9)), ''); assert.equal(tipFor(p, s(10)), ''); });
 test('kalórie: rozsah a poistky', () => {
   const b = { kg: 80, cm: 180, age: 25, sex: 'm', trainGoal: 4, steps: 10000 }, k = o => kcalRange({ ...b, ...o });
