@@ -83,3 +83,8 @@ test('séria týždňov a udalosť na Nástenke', () => {
   const done = { [W]: `${addDays(W, 6)}T18:00:00Z`, [addDays(W, -7)]: '2026-01-01', [addDays(W, -21)]: '2026-01-01' }; assert.equal(streak(done, W), 2); assert.equal(streak(done, addDays(W, 7)), 0);
   const e = events({ me: { id: 'a', name: 'A' }, days: {}, people: {}, done }, addDays(W, 7)).find(x => x.kind === 'done'); assert.match(e.sub, /2/); assert.equal(e.week, W);
 });
+import { partOf, groupParts } from './exdb.js';
+test('cviky sa zoskupia podľa partií', () => {
+  for (const [n, p] of [['Bench press', 'chest'], ['Tricepsové sťahovanie kladky', 'tri'], ['Triceps lano', 'tri'], ['Prsia stroj', 'chest'], ['Tlak nad hlavu', 'shoulders'], ['Leg curl', 'legs'], ['Biceps na lavičke', 'bi'], ['Zhyby široké', 'back'], ['Drep', 'legs'], ['Xyz', '']]) assert.equal(partOf(n), p, n);
+  assert.deepEqual(groupParts(['Bench press', 'Triceps lano', 'Xyz', 'Pec deck', 'Úzke kliky'].map(ex => ({ ex }))).map(e => e.ex), ['Bench press', 'Pec deck', 'Triceps lano', 'Úzke kliky', 'Xyz']);
+});

@@ -90,3 +90,14 @@ const norm = s => String(s).trim().toLowerCase(), BY = new Map(EXDB.flatMap(e =>
 export const findEx = name => BY.get(norm(name));
 // Pri vlastných cvikoch sa druh odhadne z názvu, človek ho vie prepnúť.
 export const looksMachine = name => findEx(name) ? !!findEx(name).m : /kladk|stroj|leg ?press|predkop|zakop|pec ?dec|peck|pulldown|sťahovan|stahovan|cable|machine|smith|hack/i.test(name);
+
+// Partia pre zoraďovanie v tréningu. Vlastný cvik sa zaradí podľa slov v názve, neznámy ostane bez partie.
+export const PARTS = { chest: 'Prsia', back: 'Chrbát', shoulders: 'Ramená', bi: 'Biceps', tri: 'Triceps', legs: 'Nohy a zadok', core: 'Brucho a stred tela' };
+const PART = { hpush: 'chest', ipush: 'chest', fly: 'chest', vpull: 'back', hpull: 'back', vpush: 'shoulders', lat: 'shoulders', rear: 'shoulders', bi: 'bi', tri: 'tri', core: 'core' };
+const WORDS = [['tri', /tricep|skull|francuz|pushdown|uzke klik|dip/], ['legs', /drep|squat|leg ?(press|ext|curl)|vypad|lunge|noh|stehn|lytk|calf|zadok|glute|hip|predkop|zakop|mrtvy|deadlift|sed pri stene|hack/], ['bi', /bicep|curl|kladivov/], ['shoulders', /ramen|nad hlav|upaz|shoulder|military|ohp|arnold|lateral|face ?pull|delt/], ['back', /chrb|pritah|zhyb|stahov|row|pull|lat |veslov|shrug/], ['chest', /bench|hrud|prsi|klik|push ?up|pec|rozpaz|chest|fly/], ['core', /bruch|plank|crunch|skracov|core|sed.?lah|predno|twist|hollow|ab /]];
+export function partOf(name) {
+  const e = findEx(name); if (e) return PART[e.p] || 'legs';
+  const n = norm(name).normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return WORDS.find(w => w[1].test(n))?.[0] || '';
+}
+// Rovnaké partie k sebe; poradie partií určuje to, ktorá je v tréningu prvá.
+export function groupParts(list) { const k = x => partOf(x.ex) || `?${x.ex}`, seen = [...new Set(list.map(k))]; return seen.flatMap(p => list.filter(x => k(x) === p)); }

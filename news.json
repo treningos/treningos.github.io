@@ -1,5 +1,12 @@
 [
   {
+    "id": 8,
+    "date": "2026-12-25",
+    "items": [
+      { "t": "Poradie cvikov", "how": "V rozpísanom tréningu ťukni na Zoradiť cviky. Cvik potiahneš za čiarky vľavo alebo posunieš šípkami. Tlačidlo Zoskupiť podľa partií dá triceps k tricepsu a prsia k prsiam. Nový cvik sa sám pridá k rovnakej partii a poradie platí aj nabudúce." }
+    ]
+  },
+  {
     "id": 7,
     "date": "2026-12-25",
     "items": [
