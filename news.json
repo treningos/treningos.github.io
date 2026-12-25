@@ -1,5 +1,12 @@
 [
   {
+    "id": 10,
+    "date": "2026-12-25",
+    "items": [
+      { "t": "Svaly pri cvikoch", "how": "Pri výbere cviku je čiernobiela postava a precvičovaná partia je na nej červená. Sýta červená je hlavný sval, svetlá pomocný. Celú postavu spredu aj zozadu uvidíš po otvorení postupu pri cviku." }
+    ]
+  },
+  {
     "id": 9,
     "date": "2026-12-25",
     "items": [

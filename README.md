@@ -35,6 +35,7 @@ Nad cieľ sa body nepridávajú. Váhy a hranice sú dohoda, nie vedecká norma;
 ## Program, fitká, formulár a kalórie
 
 - `exdb.js`: zbierka cvikov so slovenským postupom. Obrázky v `cviky/`: Exercise data by [RepDB](https://repdb.co), použité v appke podľa [RepDB Free Tier License](https://github.com/sergei-argutin/exercise-dataset/blob/main/LICENSE-DATA.md). Nesmú sa šíriť ako samostatná zbierka ani použiť pre generatívnu AI. Odkaz na RepDB musí v appke zostať.
+- `body.js`: postava so svalmi pri cvikoch, tvary z [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter) (MIT).
 - `program.js`: rozdelenia tréningov, výber cvikov, počty sérií a rada na pridanie váhy. Pevné pravidlá.
 - Fitko je pri tréningu ako `gym`. Séria na stroji má `m: 1` a porovnáva sa len v tom istom fitku (`exKey` v `score.js`).
 - `kcal.js`: pokojový výdaj podľa Mifflina a St Jeora ([1990](https://pubmed.ncbi.nlm.nih.gov/2305711/)), koeficienty pohybu a úpravy sú náš odhad. Do 18 rokov a pri nízkej váhe so zameraním na chudnutie sa rozsah neukáže.

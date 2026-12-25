@@ -88,3 +88,5 @@ test('cviky sa zoskupia podľa partií', () => {
   for (const [n, p] of [['Bench press', 'chest'], ['Tricepsové sťahovanie kladky', 'tri'], ['Triceps lano', 'tri'], ['Prsia stroj', 'chest'], ['Tlak nad hlavu', 'shoulders'], ['Leg curl', 'legs'], ['Biceps na lavičke', 'bi'], ['Zhyby široké', 'back'], ['Drep', 'legs'], ['Xyz', '']]) assert.equal(partOf(n), p, n);
   assert.deepEqual(groupParts(['Bench press', 'Triceps lano', 'Xyz', 'Pec deck', 'Úzke kliky'].map(ex => ({ ex }))).map(e => e.ex), ['Bench press', 'Pec deck', 'Triceps lano', 'Úzke kliky', 'Xyz']);
 });
+import { musclesOf, known } from './body.js';
+test('každý cvik má na postave hlavný sval', () => { for (const e of EXDB) { assert.ok(musclesOf(e).main.length, e.id); for (const n of e.muscles.split(', ')) assert.ok(known(n) || n === 'rovnováha', n); } });
